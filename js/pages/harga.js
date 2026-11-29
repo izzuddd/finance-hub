@@ -1,8 +1,10 @@
 // Harga Barang — price history per item, captured from scanned receipts (price_log).
 // List of products with trend; tap one to see its unit-price over time + every record.
+// Records can be edited, deleted, or added manually.
 import * as price from '../price.js';
-import { esc, fmtMoney } from '../util.js';
-import { $, card, row, lineChart, PALETTE } from '../ui.js';
+import * as db from '../db.js';
+import { esc, fmtMoney, uid, todayStr } from '../util.js';
+import { $, card, row, lineChart, PALETTE, openModal, toast } from '../ui.js';
 
 const st = { q: '', open: null };
 
@@ -16,7 +18,7 @@ function listHTML() {
   let groups = price.groups();
   const q = st.q.trim().toLowerCase();
   if (q) groups = groups.filter((g) => g.name.toLowerCase().includes(q) || g.norm.includes(q));
-  if (!groups.length) return `<div class="note" style="padding:8px">${price.groups().length ? 'Tak ada yang cocok.' : 'Belum ada data harga. Scan struk di menu Catat — tiap item otomatis terlacak di sini.'}</div>`;
+  if (!groups.length) return `<div class="note" style="padding:8px">${price.groups().length ? 'Tak ada yang cocok.' : 'Belum ada data harga. Scan struk di menu Catat (item otomatis terlacak), atau tambah manual lewat tombol di bawah.'}</div>`;
   return groups.map((g) => row(
     esc(g.name),
     `${g.count}× tercatat · terakhir ${esc(g.last.date)}${g.last.store ? ' · ' + esc(g.last.store) : ''}`,
@@ -30,40 +32,71 @@ function detailHTML(norm) {
   const recs = price.history(norm);
   if (!recs.length) { st.open = null; return ''; }
   const name = recs[recs.length - 1].name, cur = recs[recs.length - 1].currency;
-  const labels = recs.map((r) => String(r.date).slice(2)); // yy-mm-dd
+  const labels = recs.map((r) => String(r.date).slice(2));
   const chart = recs.length > 1
     ? lineChart(labels, [{ name: 'Harga/unit', color: PALETTE[0], values: recs.map((r) => Number(r.unitPrice) || 0), area: true }], { zero: true })
     : '<div class="note">Baru 1 catatan — tren muncul setelah ada ≥2.</div>';
   const first = recs[0], last = recs[recs.length - 1];
   const fu = Number(first.unitPrice) || 0, lu = Number(last.unitPrice) || 0;
   const pct = fu > 0 ? Math.round(((lu - fu) / fu) * 100) : 0;
-  const summary = `<div class="note">Dari <b>${fmtMoney(fu, cur)}</b> (${esc(first.date)}) → <b>${fmtMoney(lu, cur)}</b> (${esc(last.date)}) · ${trendTag(pct)}</div>`;
+  const summary = `<div class="note">Dari <b>${fmtMoney(fu, cur)}</b> (${esc(first.date)}) → <b>${fmtMoney(lu, cur)}</b> (${esc(last.date)}) · ${trendTag(pct)} · <span class="m">ketuk baris untuk ubah</span></div>`;
   const rows = recs.slice().reverse().map((r) => row(
     `${esc(r.date)}${r.store ? ' · ' + esc(r.store) : ''}`,
     `${r.qty}${r.unit ? ' ' + esc(r.unit) : ''} · total ${fmtMoney(Number(r.price) || 0, r.currency)}`,
     `${fmtMoney(Number(r.unitPrice) || 0, r.currency)}<span class="m">/${r.unit || 'unit'}</span>`,
     `<button class="edit-ico" data-del="${esc(r.id)}">🗑</button>`,
+    ` data-edit="${esc(r.id)}" role="button" tabindex="0"`,
   )).join('');
-  return card(`<button class="refresh" id="pBack">‹ kembali</button> ${esc(name)}`, chart + summary + rows);
+  return card(`<button class="refresh" id="pBack">‹ kembali</button> ${esc(name)} <button class="refresh" id="pAdd">+ harga</button>`, chart + summary + rows);
+}
+
+// Edit/add a single price record.
+function recordModal(el, S, rec, nameHint, curHint) {
+  const r = rec || {};
+  openModal({ title: rec ? 'Ubah harga' : 'Tambah harga manual', sub: rec ? esc(r.name) : 'Catat harga sebuah barang',
+    fields: [
+      { k: 'date', label: 'Tanggal', type: 'date', value: r.date || todayStr() },
+      { k: 'name', label: 'Nama barang', type: 'text', value: r.name || nameHint || '', placeholder: 'mis. Havuç' },
+      { k: 'qty', label: 'Qty / berat', type: 'number', value: r.qty ?? 1 },
+      { k: 'unit', label: 'Satuan (kg, adet, lt…)', type: 'text', value: r.unit || '' },
+      { k: 'price', label: 'Harga total baris', type: 'number', value: r.price ?? '' },
+      { k: 'store', label: 'Toko (opsional)', type: 'text', value: r.store || '' },
+      { k: 'currency', label: 'Mata uang', type: 'select', options: ['TRY', 'IDR'], value: r.currency || curHint || 'TRY' }],
+    onSave: (v) => {
+      const qty = Math.abs(Number(v.qty) || 0) || 1, p = Math.abs(Number(v.price) || 0);
+      if (!String(v.name).trim() || !p) throw new Error('Isi nama & harga');
+      const norm = price.normName(v.name);
+      db.put('price_log', {
+        id: r.id || uid('pr-'), date: v.date || todayStr(), name: String(v.name).trim(), norm,
+        qty, unit: String(v.unit || '').trim(), price: p, unitPrice: Math.round((p / qty) * 100) / 100,
+        currency: v.currency || 'TRY', store: String(v.store || '').trim(), link: r.link || '',
+      });
+      toast(rec ? 'Harga diperbarui ✓' : 'Harga ditambah ✓');
+      st.open = norm; // follow the item (name change may move it to another group)
+      render(el, S);
+    },
+    onDelete: rec ? () => { price.removeRow(r.id); toast('Dihapus ✓'); if (!price.history(st.open).length) st.open = null; render(el, S); } : null,
+  });
 }
 
 export function render(el, S) {
   if (st.open) {
     el.innerHTML = detailHTML(st.open);
+    const recs = price.history(st.open), nm = recs.length ? recs[recs.length - 1].name : '', cur = recs.length ? recs[recs.length - 1].currency : 'TRY';
     const back = $('pBack'); if (back) back.onclick = () => { st.open = null; render(el, S); };
-    el.querySelectorAll('[data-del]').forEach((n) => n.addEventListener('click', (e) => {
-      e.stopPropagation(); price.removeRow(n.dataset.del);
-      if (!price.history(st.open).length) st.open = null;
-      render(el, S);
-    }));
+    const add = $('pAdd'); if (add) add.onclick = () => recordModal(el, S, null, nm, cur);
+    el.querySelectorAll('[data-del]').forEach((n) => n.addEventListener('click', (e) => { e.stopPropagation(); price.removeRow(n.dataset.del); if (!price.history(st.open).length) st.open = null; render(el, S); }));
+    el.querySelectorAll('[data-edit]').forEach((n) => n.addEventListener('click', () => recordModal(el, S, db.get('price_log', n.dataset.edit))));
     return;
   }
   el.innerHTML = card('Harga Barang — dari struk yang discan',
     `<input id="pSearch" placeholder="Cari barang… mis. Havuç" value="${esc(st.q)}" autocomplete="off">
-     <div class="note">Tiap item di struk yang kamu scan tersimpan di sini. Ketuk barang untuk lihat tren harganya dari waktu ke waktu.</div>
-     <div id="priceList">${listHTML()}</div>`);
+     <div class="note">Tiap item di struk yang kamu scan tersimpan di sini. Ketuk barang untuk lihat tren & ubah harganya.</div>
+     <div id="priceList">${listHTML()}</div>
+     <button class="btn small ghost fab-add" id="pAddNew">+ Tambah harga manual</button>`);
   const search = $('pSearch');
   if (search) search.addEventListener('input', () => { st.q = search.value; const lst = $('priceList'); if (lst) { lst.innerHTML = listHTML(); bindRows(el, S); } });
+  const addNew = $('pAddNew'); if (addNew) addNew.onclick = () => recordModal(el, S, null, st.q, 'TRY');
   bindRows(el, S);
 }
 
