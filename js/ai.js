@@ -91,14 +91,18 @@ export async function scanReceipt(dataUrl, ctx) {
     + 'cemilan/cokelat/granola/mie instan/kopi=Wants). Ini dipakai untuk lacak harga & pisah transaksi per kategori. '
     + 'Kosongkan items kalau struk tidak merinci barang.';
 
+  const model = aiModel();
   const body = {
-    model: aiModel(), max_tokens: 4096, system: sys,
+    model, max_tokens: 8192, system: sys,
     tools: [tool], tool_choice: { type: 'auto' },
     messages: [{ role: 'user', content: [
       { type: 'image', source: { type: 'base64', media_type: media, data: b64 } },
       { type: 'text', text: `Kategori valid: ${cats.join(', ')}.\nHari ini: ${ctx.today}.\nEkstrak transaksinya dan panggil tool catat_struk.` },
     ] }],
   };
+  // OCR struk tidak butuh "berpikir" — matikan di Haiku (default) biar jatah token penuh untuk hasil + lebih cepat.
+  // (Opus/Sonnet 5.x menolak thinking:disabled, jadi dibiarkan di sana; max_tokens 8192 sudah cukup lega.)
+  if (model === 'claude-haiku-5-5') body.thinking = { type: 'disabled' };
 
   let res;
   try {
