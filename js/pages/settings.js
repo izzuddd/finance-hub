@@ -46,10 +46,12 @@ export function render(el, S) {
   h += fbOn ? collapsible('oldSync', '<div class="nm">Sinkron lama (Google Sheets)<span class="amt">tidak dipakai</span></div>', gs, false) : gs;
   h += card('Cadangan & impor', `<div class="flex2"><button class="btn small ghost" id="exp">⬇ Ekspor cadangan (JSON)</button><label class="btn small ghost filebtn">⬆ Impor JSON<input type="file" id="imp" accept=".json,application/json"></label></div>
     <div class="note">Impor = pindahan dari spreadsheet lama (file dari tools/migrate_to_hub.py) atau cadangan. Isi di perangkat ini diganti, lalu dikirim ke cloud (Firebase / Google Sheets) kalau terhubung.</div>`);
+  const curKey = ai.aiKey(), keyBad = curKey && !curKey.startsWith('sk-ant-');
   h += card('AI — Scan struk', `
-    <label>Anthropic API key (sk-ant-…)</label><input id="aiKey" type="password" autocomplete="off" value="${esc(ai.aiKey())}" placeholder="sk-ant-...">
+    <label>Anthropic API key — tempel nilai <code>sk-ant-…</code></label><input id="aiKey" type="password" autocomplete="off" value="${esc(curKey)}" placeholder="sk-ant-api03-...">
+    <div class="note warn" id="aiKeyWarn" style="${keyBad ? '' : 'display:none'}">⚠ Yang tersimpan bukan API key. Key diawali <b>sk-ant-</b>, bukan alamat web.</div>
     <label>Model</label><select id="aiModel">${[['claude-haiku-5-5', 'Haiku 5.5 — termurah, pas buat struk'], ['claude-sonnet-5-5', 'Sonnet 5.5 — seimbang'], ['claude-opus-5-5', 'Opus 5.5 — paling akurat, termahal']].map(([v, l]) => `<option value="${v}"${ai.aiModel() === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
-    <div class="note">Key <b>disimpan di perangkat ini saja</b> — tidak ikut sync & tidak masuk cadangan. Saat scan, foto struk dikirim ke Anthropic memakai key-mu untuk dibaca. Buat key di <code style="user-select:all">console.anthropic.com</code>. Hasil scan selalu bisa kamu koreksi sebelum Simpan.</div>`);
+    <div class="note">Cara dapat key: buka <code style="user-select:all">console.anthropic.com</code> → menu <b>API Keys</b> → <b>Create Key</b> → <b>salin nilainya</b> (yang diawali <code>sk-ant-…</code>) → tempel ke kolom di atas. Jangan tempel alamat webnya. Key <b>disimpan di perangkat ini saja</b> (tidak ikut sync/cadangan). Saat scan, foto struk dikirim ke Anthropic memakai key-mu. Hasil scan selalu bisa kamu koreksi sebelum Simpan.</div>`);
   h += card('Akun / rekening', M.accounts().map((a) => row(esc(a.name), `${a.currency} · ${esc(a.kind)}${a.usable === 0 ? ' · tabungan' : ''}`, `<button class="edit-ico" data-acc="${a.id}">✎</button>`)).join('') + '<button class="btn small ghost fab-add" id="addAcc">+ akun</button>');
   h += card('Kategori', M.categories().map((c) => row(esc(c.name), esc(c.group), `<button class="edit-ico" data-cat="${c.id}">✎</button>`)).join('') + '<button class="btn small ghost fab-add" id="addCat">+ kategori</button>');
   h += card('Kantong tabungan', M.pocketsList().map((p) => row(esc(p.name), '', `<button class="edit-ico" data-pk="${p.id}">✎</button>`)).join('') + '<button class="btn small ghost fab-add" id="addPk">+ kantong</button>');
@@ -61,7 +63,14 @@ export function render(el, S) {
   el.innerHTML = h;
   const on = (id, fn) => { const n = $(id); if (n) n.onclick = fn; };
   $('cid').onchange = () => { localStorage.setItem('hub.clientId', $('cid').value.trim()); toast('Client ID disimpan'); };
-  if ($('aiKey')) $('aiKey').onchange = () => { ai.setAiKey($('aiKey').value); toast($('aiKey').value.trim() ? 'API key AI disimpan (di perangkat ini)' : 'API key AI dihapus'); };
+  if ($('aiKey')) $('aiKey').onchange = () => {
+    const v = $('aiKey').value.trim(); ai.setAiKey(v);
+    const bad = v && !v.startsWith('sk-ant-');
+    if ($('aiKeyWarn')) $('aiKeyWarn').style.display = bad ? '' : 'none';
+    if (!v) return toast('API key AI dihapus');
+    if (bad) return toast('⚠ Itu bukan API key. Key diawali "sk-ant-" — buka console.anthropic.com → API Keys → Create Key, salin nilainya.', 7000);
+    toast('API key AI disimpan ✓ (di perangkat ini)');
+  };
   if ($('aiModel')) $('aiModel').onchange = () => { ai.setAiModel($('aiModel').value); toast('Model AI: ' + $('aiModel').value); };
   on('conn', async () => { localStorage.setItem('hub.clientId', $('cid').value.trim()); try { await sync.connect(); toast('Terhubung & tersinkron ✓'); } catch (e) { toast(e.message, 5000); } render(el, S); });
   on('syncNow', async () => { try { await sync.syncNow({ interactive: true }); toast('Tersinkron ✓'); } catch (e) { toast(e.message, 5000); } render(el, S); });

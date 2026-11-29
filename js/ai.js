@@ -30,6 +30,7 @@ export async function fileToImageData(file, max = 1568) {
 export async function scanReceipt(dataUrl, ctx) {
   const key = aiKey();
   if (!key) throw new Error('Isi API key AI dulu di Pengaturan → AI');
+  if (!key.startsWith('sk-ant-')) throw new Error('API key salah — yang ditempel harus NILAI key (diawali "sk-ant-…"), bukan alamat web seperti console.anthropic.com. Perbaiki di Pengaturan → AI.');
   const m = /^data:(image\/[a-zA-Z]+);base64,(.+)$/.exec(dataUrl || '');
   if (!m) throw new Error('Gambar tidak valid');
   const [, media, b64] = m;
@@ -82,7 +83,8 @@ export async function scanReceipt(dataUrl, ctx) {
   if (!res.ok) {
     let msg = res.status + '';
     try { const j = await res.json(); msg = (j.error && j.error.message) || JSON.stringify(j); } catch { try { msg = await res.text(); } catch {} }
-    if (res.status === 401) throw new Error('API key AI ditolak (401). Cek key di Pengaturan.');
+    if (res.status === 401) throw new Error('API key AI ditolak (401). Pastikan yang ditempel NILAI key "sk-ant-…" yang benar (bukan nama/alamat web). Cek di Pengaturan → AI.');
+    if (res.status === 400 && /credit|balance/i.test(String(msg))) throw new Error('Saldo kredit Anthropic habis. Isi saldo di console.anthropic.com → Billing.');
     throw new Error('AI gagal (' + res.status + '): ' + String(msg).slice(0, 180));
   }
   const data = await res.json();
