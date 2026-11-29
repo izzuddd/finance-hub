@@ -2,6 +2,7 @@
 // pick a Transfer category and the transfer fields appear; a small Keluar/Masuk switch sets the direction.
 import * as db from '../db.js';
 import * as M from '../model.js';
+import * as ai from '../ai.js';
 import { esc, fmtIDR, fmtTL, fmtMoney, parseAmount, todayStr, cycleOf, cycleLabel, uid } from '../util.js';
 import { $, toast, openModal, row } from '../ui.js';
 
@@ -62,8 +63,32 @@ function form(cat) {
         <label>Catatan (opsional)</label><input id="fNote" value="${esc(d.note || '')}">`;
 
   return `<div class="card catat-card">
+    <div class="scanrow"><label class="btn ghost filebtn" id="scanBtn">📷 Scan struk (AI)<input type="file" id="scanFile" accept="image/*" capture="environment" hidden></label>
+      <span class="note" id="scanHint">${ai.hasAI() ? 'Foto struk → AI isi otomatis, tetap bisa kamu edit.' : 'Aktifkan dulu di Pengaturan → AI.'}</span></div>
     <div class="catat-2col"><div class="c2col">${left}</div><div class="c2col">${right}</div></div>
     <button class="btn" id="btnSave">Simpan</button></div>`;
+}
+// Scan a receipt photo → AI fills the draft; every field stays editable before Simpan.
+async function onScan(el, S, file) {
+  if (!file) return;
+  if (!ai.hasAI()) return toast('Set API key AI dulu di Pengaturan → AI', 4000);
+  const hint = $('scanHint'), btn = $('scanBtn');
+  try {
+    if (hint) hint.textContent = '📷 Membaca struk…';
+    if (btn) btn.classList.add('busy');
+    const img = await ai.fileToImageData(file);
+    const r = await ai.scanReceipt(img, { categories: M.categoryNames(), today: todayStr() });
+    saveDraft();
+    st.draft = { ...st.draft, amount: r.amount ? String(r.amount) : '', category: r.category || st.draft.category || defaultCat(),
+      sign: r.side, desc: r.desc || '', date: r.date, from: r.currency === 'TRY' ? 'AKBANK' : 'Mandiri', to: st.draft.to, note: r.note || '' };
+    render(el, S);
+    const pct = Math.round(r.confidence * 100);
+    toast(`Struk terbaca ✓ ${r.category || '(kategori?)'} — cek & edit dulu (yakin ${pct}%)`, 4500);
+  } catch (e) {
+    if (hint) hint.textContent = '';
+    if (btn) btn.classList.remove('busy');
+    toast(e.message || 'Scan gagal', 6000);
+  }
 }
 function recentDescs(income) {
   const seen = new Set();
@@ -111,6 +136,7 @@ function bindForm(el, S) {
   $('fCategory').addEventListener('change', () => { saveDraft(); st.draft.category = $('fCategory').value; st.draft.sign = ''; render(el, S); });
   el.querySelectorAll('#dirSeg button').forEach((b) => (b.onclick = () => { saveDraft(); st.draft.sign = b.dataset.dir; render(el, S); }));
   el.querySelectorAll('[data-rate]').forEach((n) => n.addEventListener('click', () => editRate(n.dataset.rate, Number(n.dataset.rec) || 0)));
+  if ($('scanFile')) $('scanFile').addEventListener('change', (e) => onScan(el, S, e.target.files[0]));
   upd();
   $('btnSave').onclick = () => save(el, S);
 }

@@ -2,6 +2,7 @@
 import * as db from '../db.js';
 import * as M from '../model.js';
 import * as sync from '../sync.js';
+import * as ai from '../ai.js';
 import { CONFIG } from '../config.js';
 import { esc, fmtIDR, uid, setCycleStartDay } from '../util.js';
 import { $, toast, openModal, card, row, empty, collapsible } from '../ui.js';
@@ -45,6 +46,10 @@ export function render(el, S) {
   h += fbOn ? collapsible('oldSync', '<div class="nm">Sinkron lama (Google Sheets)<span class="amt">tidak dipakai</span></div>', gs, false) : gs;
   h += card('Cadangan & impor', `<div class="flex2"><button class="btn small ghost" id="exp">⬇ Ekspor cadangan (JSON)</button><label class="btn small ghost filebtn">⬆ Impor JSON<input type="file" id="imp" accept=".json,application/json"></label></div>
     <div class="note">Impor = pindahan dari spreadsheet lama (file dari tools/migrate_to_hub.py) atau cadangan. Isi di perangkat ini diganti, lalu dikirim ke cloud (Firebase / Google Sheets) kalau terhubung.</div>`);
+  h += card('AI — Scan struk', `
+    <label>Anthropic API key (sk-ant-…)</label><input id="aiKey" type="password" autocomplete="off" value="${esc(ai.aiKey())}" placeholder="sk-ant-...">
+    <label>Model</label><select id="aiModel">${[['claude-haiku-5-5', 'Haiku 5.5 — termurah, pas buat struk'], ['claude-sonnet-5-5', 'Sonnet 5.5 — seimbang'], ['claude-opus-5-5', 'Opus 5.5 — paling akurat, termahal']].map(([v, l]) => `<option value="${v}"${ai.aiModel() === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+    <div class="note">Key <b>disimpan di perangkat ini saja</b> — tidak ikut sync & tidak masuk cadangan. Saat scan, foto struk dikirim ke Anthropic memakai key-mu untuk dibaca. Buat key di <code style="user-select:all">console.anthropic.com</code>. Hasil scan selalu bisa kamu koreksi sebelum Simpan.</div>`);
   h += card('Akun / rekening', M.accounts().map((a) => row(esc(a.name), `${a.currency} · ${esc(a.kind)}${a.usable === 0 ? ' · tabungan' : ''}`, `<button class="edit-ico" data-acc="${a.id}">✎</button>`)).join('') + '<button class="btn small ghost fab-add" id="addAcc">+ akun</button>');
   h += card('Kategori', M.categories().map((c) => row(esc(c.name), esc(c.group), `<button class="edit-ico" data-cat="${c.id}">✎</button>`)).join('') + '<button class="btn small ghost fab-add" id="addCat">+ kategori</button>');
   h += card('Kantong tabungan', M.pocketsList().map((p) => row(esc(p.name), '', `<button class="edit-ico" data-pk="${p.id}">✎</button>`)).join('') + '<button class="btn small ghost fab-add" id="addPk">+ kantong</button>');
@@ -56,6 +61,8 @@ export function render(el, S) {
   el.innerHTML = h;
   const on = (id, fn) => { const n = $(id); if (n) n.onclick = fn; };
   $('cid').onchange = () => { localStorage.setItem('hub.clientId', $('cid').value.trim()); toast('Client ID disimpan'); };
+  if ($('aiKey')) $('aiKey').onchange = () => { ai.setAiKey($('aiKey').value); toast($('aiKey').value.trim() ? 'API key AI disimpan (di perangkat ini)' : 'API key AI dihapus'); };
+  if ($('aiModel')) $('aiModel').onchange = () => { ai.setAiModel($('aiModel').value); toast('Model AI: ' + $('aiModel').value); };
   on('conn', async () => { localStorage.setItem('hub.clientId', $('cid').value.trim()); try { await sync.connect(); toast('Terhubung & tersinkron ✓'); } catch (e) { toast(e.message, 5000); } render(el, S); });
   on('syncNow', async () => { try { await sync.syncNow({ interactive: true }); toast('Tersinkron ✓'); } catch (e) { toast(e.message, 5000); } render(el, S); });
   on('brGen', () => {

@@ -1,0 +1,100 @@
+// AI receipt scanning — calls Claude vision directly from the browser.
+// The API key is the user's own, stored on THIS device only (localStorage, never synced to the sheet).
+// We constrain the answer with a single tool + strict schema and tool_choice:auto (forced tool_choice
+// returns 400 on current models), then read the tool_use block.
+
+const API = 'https://api.anthropic.com/v1/messages';
+
+export const aiKey = () => (localStorage.getItem('hub.aiKey') || '').trim();
+export const aiModel = () => localStorage.getItem('hub.aiModel') || 'claude-haiku-5-5';
+export const setAiKey = (v) => localStorage.setItem('hub.aiKey', (v || '').trim());
+export const setAiModel = (v) => localStorage.setItem('hub.aiModel', v || 'claude-haiku-5-5');
+export const hasAI = () => !!aiKey();
+
+// Downscale a camera photo so the upload is small and cheap (long edge ≤ 1568 px, JPEG q0.82).
+// Honors EXIF orientation via createImageBitmap so portrait receipts aren't sideways.
+export async function fileToImageData(file, max = 1568) {
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch { bmp = await createImageBitmap(file); }
+  const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  cv.getContext('2d').drawImage(bmp, 0, 0, w, h);
+  bmp.close && bmp.close();
+  return cv.toDataURL('image/jpeg', 0.82); // data:image/jpeg;base64,....
+}
+
+// dataUrl: "data:image/jpeg;base64,..."; ctx: { categories:[names], today:'YYYY-MM-DD' }
+// Returns { amount, currency, desc, category, side, date, note, confidence }.
+export async function scanReceipt(dataUrl, ctx) {
+  const key = aiKey();
+  if (!key) throw new Error('Isi API key AI dulu di Pengaturan → AI');
+  const m = /^data:(image\/[a-zA-Z]+);base64,(.+)$/.exec(dataUrl || '');
+  if (!m) throw new Error('Gambar tidak valid');
+  const [, media, b64] = m;
+  const cats = ctx.categories;
+
+  const tool = {
+    name: 'catat_struk',
+    description: 'Isi 1 transaksi dari foto struk belanja.',
+    strict: true,
+    input_schema: {
+      type: 'object', additionalProperties: false,
+      required: ['amount', 'currency', 'desc', 'category', 'side', 'date', 'confidence'],
+      properties: {
+        amount: { type: 'number', description: 'Total akhir yang dibayar, angka POSITIF (bukan subtotal).' },
+        currency: { type: 'string', enum: ['TRY', 'IDR'], description: 'Struk Turki/₺ = TRY, struk Indonesia/Rp = IDR.' },
+        desc: { type: 'string', description: 'Nama merchant/toko singkat, mis. "Migros", "Onur Market".' },
+        category: { type: 'string', enum: cats, description: 'Pilih HANYA dari daftar ini; kalau ragu ambil yang terdekat & turunkan confidence.' },
+        side: { type: 'string', enum: ['out', 'in'], description: 'out = pengeluaran (hampir selalu), in = pemasukan/refund.' },
+        date: { type: 'string', description: 'Tanggal struk YYYY-MM-DD; kalau tak terbaca pakai hari ini.' },
+        note: { type: 'string', description: 'Catatan singkat opsional (mis. item utama).' },
+        confidence: { type: 'number', description: 'Keyakinan pada kategori, 0..1.' },
+      },
+    },
+  };
+
+  const sys = 'Kamu asisten pencatat keuangan pribadi. Baca foto struk dan panggil tool catat_struk '
+    + 'dengan 1 transaksi. amount = total akhir dibayar (positif). Mata uang: ₺/TL/Turki = TRY, Rp/Indonesia = IDR. '
+    + 'category WAJIB dari daftar enum; kalau tidak yakin pilih yang paling mendekati dan set confidence rendah. '
+    + 'Jangan mengarang nominal — kalau total tak terbaca, perkirakan dari item dan turunkan confidence.';
+
+  const body = {
+    model: aiModel(), max_tokens: 1024, system: sys,
+    tools: [tool], tool_choice: { type: 'auto' },
+    messages: [{ role: 'user', content: [
+      { type: 'image', source: { type: 'base64', media_type: media, data: b64 } },
+      { type: 'text', text: `Kategori valid: ${cats.join(', ')}.\nHari ini: ${ctx.today}.\nEkstrak transaksinya dan panggil tool catat_struk.` },
+    ] }],
+  };
+
+  let res;
+  try {
+    res = await fetch(API, { method: 'POST', headers: {
+      'content-type': 'application/json',
+      'x-api-key': key,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true',
+    }, body: JSON.stringify(body) });
+  } catch (e) { throw new Error('Gagal menghubungi AI (jaringan/CORS): ' + e.message); }
+
+  if (!res.ok) {
+    let msg = res.status + '';
+    try { const j = await res.json(); msg = (j.error && j.error.message) || JSON.stringify(j); } catch { try { msg = await res.text(); } catch {} }
+    if (res.status === 401) throw new Error('API key AI ditolak (401). Cek key di Pengaturan.');
+    throw new Error('AI gagal (' + res.status + '): ' + String(msg).slice(0, 180));
+  }
+  const data = await res.json();
+  const use = (data.content || []).find((b) => b.type === 'tool_use' && b.name === 'catat_struk');
+  if (!use || !use.input) throw new Error('AI tidak mengembalikan hasil yang bisa dibaca.');
+  const r = use.input;
+  // normalise
+  r.amount = Math.abs(Number(r.amount) || 0);
+  r.currency = r.currency === 'IDR' ? 'IDR' : 'TRY';
+  r.side = r.side === 'in' ? 'in' : 'out';
+  if (!cats.includes(r.category)) r.category = '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date || '')) r.date = ctx.today;
+  r.confidence = Math.max(0, Math.min(1, Number(r.confidence) || 0));
+  return r;
+}

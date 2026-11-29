@@ -179,6 +179,9 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--brand); pa
 .btn.small { display: inline-block; width: auto; padding: 8px 13px; font-size: 12.5px; margin: 8px 6px 0 0; border-radius: 9px; }
 .flex2 .btn.small { width: 100%; margin-right: 0; }
 .filebtn { position: relative; overflow: hidden; } .filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.scanrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.scanrow .note { margin: 0; flex: 1 1 160px; }
+.btn.busy { opacity: 0.55; pointer-events: none; }
 .refresh, .edit-ico { background: none; border: 0; color: var(--brand); cursor: pointer; font-size: 12.5px; padding: 2px 6px; }
 .edit-ico { font-size: 15px; } .edit-ico.corner { position: absolute; top: 6px; right: 4px; }
 .mv { background: var(--brand-soft); border: 0; border-radius: 6px; color: var(--brand); width: 24px; height: 22px; cursor: pointer; margin-left: 3px; }
