@@ -40,31 +40,36 @@ export function logItems(items, meta) {
   return n;
 }
 
-// Distinct products, newest activity first: { norm, name, currency, count, first, last, trendPct }
+// Grouping key = baku name × store, so the same product is tracked PER STORE
+// (e.g. "Apel · Onur Market" vs "Apel · Carrefour" are separate, comparable entries).
+export const keyOf = (r) => (r.norm || '') + '\u0000' + String(r.store || '').trim().toLowerCase();
+
+// Distinct product×store, newest activity first.
 export function groups() {
   const rows = db.all('price_log');
   const by = new Map();
   for (const r of rows) {
-    const g = by.get(r.norm) || { norm: r.norm, rows: [] };
+    const k = keyOf(r);
+    const g = by.get(k) || { key: k, norm: r.norm, rows: [] };
     g.rows.push(r);
-    by.set(r.norm, g);
+    by.set(k, g);
   }
   const out = [];
   for (const g of by.values()) {
     g.rows.sort((a, b) => String(a.date).localeCompare(String(b.date)));
     const first = g.rows[0], last = g.rows[g.rows.length - 1];
     const fu = Number(first.unitPrice) || 0, lu = Number(last.unitPrice) || 0;
-    out.push({ norm: g.norm, name: last.canon || last.name, currency: last.currency, count: g.rows.length,
-      first, last, firstPrice: fu, lastPrice: lu,
+    out.push({ key: g.key, norm: g.norm, name: last.canon || last.name, store: last.store || '',
+      currency: last.currency, count: g.rows.length, first, last, firstPrice: fu, lastPrice: lu,
       trendPct: fu > 0 ? Math.round(((lu - fu) / fu) * 100) : 0 });
   }
   out.sort((a, b) => String(b.last.date).localeCompare(String(a.last.date)));
   return out;
 }
 
-// All records for one product, oldest → newest.
-export function history(norm) {
-  return db.all('price_log').filter((r) => r.norm === norm)
+// All records for one product×store (by composite key), oldest → newest.
+export function history(key) {
+  return db.all('price_log').filter((r) => keyOf(r) === key)
     .sort((a, b) => String(a.date).localeCompare(String(b.date)));
 }
 

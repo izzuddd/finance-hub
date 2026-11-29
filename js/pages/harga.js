@@ -17,21 +17,21 @@ function trendTag(pct) {
 function listHTML() {
   let groups = price.groups();
   const q = st.q.trim().toLowerCase();
-  if (q) groups = groups.filter((g) => g.name.toLowerCase().includes(q) || g.norm.includes(q));
+  if (q) groups = groups.filter((g) => g.name.toLowerCase().includes(q) || g.norm.includes(q) || String(g.store).toLowerCase().includes(q));
   if (!groups.length) return `<div class="note" style="padding:8px">${price.groups().length ? 'Tak ada yang cocok.' : 'Belum ada data harga. Scan struk di menu Catat (item otomatis terlacak), atau tambah manual lewat tombol di bawah.'}</div>`;
   return groups.map((g) => row(
-    esc(g.name),
-    `${g.count}× tercatat · terakhir ${esc(g.last.date)}${g.last.store ? ' · ' + esc(g.last.store) : ''}`,
+    `${esc(g.name)}${g.store ? ` <span class="m">· ${esc(g.store)}</span>` : ''}`,
+    `${g.count}× tercatat · terakhir ${esc(g.last.date)}`,
     `${fmtMoney(g.lastPrice, g.currency)}<span class="m">/${g.last.unit || 'unit'}</span>`,
     trendTag(g.trendPct),
-    ` data-item="${esc(g.norm)}" role="button" tabindex="0"`,
+    ` data-item="${esc(g.key)}" role="button" tabindex="0"`,
   )).join('');
 }
 
-function detailHTML(norm) {
-  const recs = price.history(norm);
+function detailHTML(key) {
+  const recs = price.history(key);
   if (!recs.length) { st.open = null; return ''; }
-  const last0 = recs[recs.length - 1], name = last0.canon || last0.name, cur = last0.currency;
+  const last0 = recs[recs.length - 1], name = last0.canon || last0.name, cur = last0.currency, store = last0.store || '';
   const labels = recs.map((r) => String(r.date).slice(2));
   const chart = recs.length > 1
     ? lineChart(labels, [{ name: 'Harga/unit', color: PALETTE[0], values: recs.map((r) => Number(r.unitPrice) || 0), area: true }], { zero: true })
@@ -42,16 +42,16 @@ function detailHTML(norm) {
   const summary = `<div class="note">Dari <b>${fmtMoney(fu, cur)}</b> (${esc(first.date)}) → <b>${fmtMoney(lu, cur)}</b> (${esc(last.date)}) · ${trendTag(pct)} · <span class="m">ketuk baris untuk ubah</span></div>`;
   const rows = recs.slice().reverse().map((r) => row(
     esc(r.name),
-    `${esc(r.date)}${r.store ? ' · ' + esc(r.store) : ''} · ${r.qty}${r.unit ? ' ' + esc(r.unit) : ''} · ${fmtMoney(Number(r.price) || 0, r.currency)}`,
+    `${esc(r.date)} · ${r.qty}${r.unit ? ' ' + esc(r.unit) : ''} · ${fmtMoney(Number(r.price) || 0, r.currency)}`,
     `${fmtMoney(Number(r.unitPrice) || 0, r.currency)}<span class="m">/${r.unit || 'unit'}</span>`,
     `<button class="edit-ico" data-del="${esc(r.id)}">🗑</button>`,
     ` data-edit="${esc(r.id)}" role="button" tabindex="0"`,
   )).join('');
-  return card(`<button class="refresh" id="pBack">‹ kembali</button> ${esc(name)} <button class="refresh" id="pAdd">+ harga</button>`, chart + summary + rows);
+  return card(`<button class="refresh" id="pBack">‹ kembali</button> ${esc(name)}${store ? ' · ' + esc(store) : ''} <button class="refresh" id="pAdd">+ harga</button>`, chart + summary + rows);
 }
 
 // Edit/add a single price record.
-function recordModal(el, S, rec, nameHint, curHint) {
+function recordModal(el, S, rec, nameHint, curHint, storeHint) {
   const r = rec || {};
   openModal({ title: rec ? 'Ubah harga' : 'Tambah harga manual', sub: rec ? esc(r.name) : 'Catat harga sebuah barang',
     fields: [
@@ -61,20 +61,21 @@ function recordModal(el, S, rec, nameHint, curHint) {
       { k: 'qty', label: 'Qty / berat', type: 'number', value: r.qty ?? 1 },
       { k: 'unit', label: 'Satuan (kg, adet, lt…)', type: 'text', value: r.unit || '' },
       { k: 'price', label: 'Harga total baris', type: 'number', value: r.price ?? '' },
-      { k: 'store', label: 'Toko (opsional)', type: 'text', value: r.store || '' },
+      { k: 'store', label: 'Toko (grup per toko)', type: 'text', value: r.store || storeHint || '', placeholder: 'mis. Onur Market, Carrefour' },
       { k: 'currency', label: 'Mata uang', type: 'select', options: ['TRY', 'IDR'], value: r.currency || curHint || 'TRY' }],
     onSave: (v) => {
       const qty = Math.abs(Number(v.qty) || 0) || 1, p = Math.abs(Number(v.price) || 0);
       if (!String(v.name).trim() || !p) throw new Error('Isi nama & harga');
       const canon = String(v.canon || '').trim();
       const norm = price.normName(canon || v.name);
-      db.put('price_log', {
+      const saved = {
         id: r.id || uid('pr-'), date: v.date || todayStr(), name: String(v.name).trim(), canon, norm,
         qty, unit: String(v.unit || '').trim(), price: p, unitPrice: Math.round((p / qty) * 100) / 100,
         currency: v.currency || 'TRY', store: String(v.store || '').trim(), link: r.link || '',
-      });
+      };
+      db.put('price_log', saved);
       toast(rec ? 'Harga diperbarui ✓' : 'Harga ditambah ✓');
-      st.open = norm; // follow the item (name change may move it to another group)
+      st.open = price.keyOf(saved); // follow the item×store (name/store change may move it)
       render(el, S);
     },
     onDelete: rec ? () => { price.removeRow(r.id); toast('Dihapus ✓'); if (!price.history(st.open).length) st.open = null; render(el, S); } : null,
@@ -84,9 +85,9 @@ function recordModal(el, S, rec, nameHint, curHint) {
 export function render(el, S) {
   if (st.open) {
     el.innerHTML = detailHTML(st.open);
-    const recs = price.history(st.open), lastR = recs[recs.length - 1] || {}, nm = lastR.canon || lastR.name || '', cur = lastR.currency || 'TRY';
+    const recs = price.history(st.open), lastR = recs[recs.length - 1] || {}, nm = lastR.canon || lastR.name || '', cur = lastR.currency || 'TRY', store = lastR.store || '';
     const back = $('pBack'); if (back) back.onclick = () => { st.open = null; render(el, S); };
-    const add = $('pAdd'); if (add) add.onclick = () => recordModal(el, S, null, nm, cur);
+    const add = $('pAdd'); if (add) add.onclick = () => recordModal(el, S, null, nm, cur, store);
     el.querySelectorAll('[data-del]').forEach((n) => n.addEventListener('click', (e) => { e.stopPropagation(); price.removeRow(n.dataset.del); if (!price.history(st.open).length) st.open = null; render(el, S); }));
     el.querySelectorAll('[data-edit]').forEach((n) => n.addEventListener('click', () => recordModal(el, S, db.get('price_log', n.dataset.edit))));
     return;
