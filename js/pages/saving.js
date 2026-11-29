@@ -74,13 +74,16 @@ function pocketsView() {
       const bibitPocket = /emergency|wifey/i.test(p.name);
       const jmo = Number(p.calJmo) || 0;
       if (bibitPocket) {
-        // Saldo Bibit · Talangan belum dilunasi (+ rincian tiap talangan nested) · Total = Bibit + JMO · JMO
-        const talDetail = p.talangan.map((t) => `<div class="s sub2"><span>${esc(t.item)} <span class="badge w">sisa ${fmtIDR(t.sisa)}</span></span><span>${fmtIDR(t.collected)}</span></div>`).join('');
-        x += `<div class="s sub"><span>Saldo Bibit (${pct(p.ori, checked)}%)</span><span><b>${fmtIDR(p.ori)}</b></span></div>
-              <div class="s sub"><span>Talangan yang Belum Dilunasi (${pct(p.borrowed, checked)}%)</span><span>${fmtIDR(p.borrowed)}</span></div>
-              ${talDetail}
-              <div class="s"><span><b>Total ${esc(p.name)}</b> <span class="m">Bibit + JMO</span></span><span><b>${fmtIDR(p.ori + jmo)}</b></span></div>
-              ${jmo > 0 ? `<div class="s sub"><span>JMO (sulit dicairkan)</span><span>${fmtIDR(jmo)}</span></div>` : ''}`;
+        // Saldo utama kantong (sudah termasuk talangan yg sudah dicicil balik) dipecah per lokasi: Bibit likuid + JMO.
+        // Lalu "Talangan yang Belum Dilunasi" = yang MASIH di luar (sisa), dirinci per talangan.
+        const liquid = Number(p.calLiquid) || (checked - jmo); // saldo riil di Bibit
+        const sisaOut = sum(p.talangan, (t) => Number(t.sisa) || 0); // talangan yg belum balik
+        const talDetail = p.talangan.filter((t) => Number(t.sisa) > 0)
+          .map((t) => `<div class="s sub2"><span>${esc(t.item)}</span><span>${fmtIDR(Number(t.sisa) || 0)}</span></div>`).join('');
+        x += `<div class="s sub"><span>Saldo Bibit (${pct(liquid, checked)}%)</span><span><b>${fmtIDR(liquid)}</b></span></div>`;
+        if (jmo > 0) x += `<div class="s sub"><span>JMO (sulit dicairkan) (${pct(jmo, checked)}%)</span><span>${fmtIDR(jmo)}</span></div>`;
+        x += `<div class="s"><span><b>Total ${esc(p.name)}</b> <span class="m">Bibit + JMO</span></span><span><b>${fmtIDR(liquid + jmo)}</b></span></div>`;
+        if (sisaOut > 0) x += `<div class="s sub"><span>Talangan yang Belum Dilunasi <span class="m">(masih di luar)</span></span><span>${fmtIDR(sisaOut)}</span></div>${talDetail}`;
       } else {
         x += `<div class="s sub"><span>Uang asli kantong (${pct(p.ori, checked)}%)</span><span><b>${fmtIDR(p.ori)}</b></span></div>
               <div class="s sub"><span>Cicilan talangan yang parkir di sini (${pct(p.borrowed, checked)}%)</span><span>${fmtIDR(p.borrowed)}</span></div>`;
