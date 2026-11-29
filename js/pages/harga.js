@@ -24,7 +24,7 @@ function listHTML() {
     `${g.count}× tercatat · terakhir ${esc(g.last.date)}`,
     `${fmtMoney(g.lastPrice, g.currency)}<span class="m">/${g.last.unit || 'unit'}</span>`,
     trendTag(g.trendPct),
-    ` data-item="${esc(g.key)}" role="button" tabindex="0"`,
+    ` data-item="${encodeURIComponent(g.key)}" role="button" tabindex="0"`,
   )).join('');
 }
 
@@ -104,5 +104,5 @@ export function render(el, S) {
 }
 
 function bindRows(el, S) {
-  el.querySelectorAll('[data-item]').forEach((n) => n.addEventListener('click', () => { st.open = n.dataset.item; render(el, S); }));
+  el.querySelectorAll('[data-item]').forEach((n) => n.addEventListener('click', () => { st.open = decodeURIComponent(n.dataset.item); render(el, S); }));
 }
