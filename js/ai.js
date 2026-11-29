@@ -68,7 +68,7 @@ export async function scanReceipt(dataUrl, ctx) {
           type: 'array',
           description: 'Rincian tiap baris barang di struk (untuk lacak harga per item). Kosongkan kalau struk tak merinci item.',
           items: {
-            type: 'object', additionalProperties: false, required: ['name', 'price'],
+            type: 'object', additionalProperties: false, required: ['name', 'canonical', 'price', 'category'],
             properties: {
               name: { type: 'string', description: 'Nama barang apa adanya di struk, mis. "Havuç", "Süt 1L".' },
               qty: { type: 'number', description: 'Kuantitas/berat (mis. 2 atau 0.75 untuk 750g). Default 1 kalau tak jelas.' },
@@ -91,7 +91,8 @@ export async function scanReceipt(dataUrl, ctx) {
     + '(canonical, mis. "Apel" dari "M ELMA LEYDI KG"), qty/berat, satuan, harga baris, DAN category per barang '
     + '(bahan masak/sayur/buah/daging=Needs-Food, sabun/pembersih=Needs-Household, cemilan/cokelat/granola/mie instan/kopi=Wants). '
     + 'canonical dipakai mengelompokkan barang sama lintas toko — pakai nama paling generik tanpa merek/varietas. '
-    + 'Kosongkan items kalau struk tidak merinci barang.';
+    + 'WAJIB isi canonical DAN category untuk SETIAP item (jangan dikosongkan). '
+    + 'Kosongkan array items hanya kalau struk benar-benar tidak merinci barang.';
 
   const model = aiModel();
   const body = {
