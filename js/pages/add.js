@@ -254,7 +254,10 @@ function save(el, S) {
 // ------------------------------------------------------------------ shared with the Transaksi page
 export function txRow(t) {
   const tl = M.isTRY(t.account);
-  return row(esc(t.desc) + (t.link ? ' <span class="badge">transfer</span>' : ''),
+  // A linked tx WITH a category comes from a split receipt ("struk"); a linked tx with NO
+  // category is a real account-to-account transfer. Badge them differently.
+  const badge = t.link ? (t.category ? ' <span class="badge">struk</span>' : ' <span class="badge">transfer</span>') : '';
+  return row(esc(t.desc) + badge,
     `${esc(t.date)}${t.category ? ' · ' + esc(t.category) : ''}${t.to ? ' · → ' + esc(t.to) : ''}${t.note ? ' · ' + esc(t.note) : ''}`,
     `<span class="${t.amount > 0 ? 'pos' : ''}">${fmtMoney(t.amount, tl ? 'TRY' : 'IDR')}</span>`,
     (tl ? '≈ ' + fmtIDR(M.txIDR(t)) + ' · ' : '') + esc(t.account), ` data-tx="${esc(t.id)}" role="button" tabindex="0"`);
