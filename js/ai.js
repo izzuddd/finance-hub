@@ -89,7 +89,7 @@ export async function scanReceipt(dataUrl, ctx) {
     + 'ini dipakai untuk melacak harga per barang dari waktu ke waktu. Kosongkan kalau struk tidak merinci item.';
 
   const body = {
-    model: aiModel(), max_tokens: 1024, system: sys,
+    model: aiModel(), max_tokens: 4096, system: sys,
     tools: [tool], tool_choice: { type: 'auto' },
     messages: [{ role: 'user', content: [
       { type: 'image', source: { type: 'base64', media_type: media, data: b64 } },
@@ -122,7 +122,12 @@ export async function scanReceipt(dataUrl, ctx) {
     const mj = txt.match(/\{[\s\S]*\}/);
     if (mj) { try { r = JSON.parse(mj[0]); } catch {} }
   }
-  if (!r) throw new Error('AI tidak mengembalikan hasil yang bisa dibaca. Coba foto struk lebih jelas/terang.');
+  if (!r) {
+    const why = data.stop_reason === 'max_tokens' ? ' (jawaban kepanjangan/terpotong — coba lagi)'
+      : data.stop_reason === 'refusal' ? ' (ditolak filter — coba foto lain)'
+      : data.stop_reason ? ' (alasan: ' + data.stop_reason + ')' : '';
+    throw new Error('AI tidak mengembalikan hasil' + why + '. Coba foto struk lebih jelas/terang.');
+  }
   // normalise
   r.amount = Math.abs(Number(r.amount) || 0);
   r.currency = r.currency === 'IDR' ? 'IDR' : 'TRY';
