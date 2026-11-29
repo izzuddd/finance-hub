@@ -39,7 +39,6 @@ export async function scanReceipt(dataUrl, ctx) {
   const tool = {
     name: 'catat_struk',
     description: 'Isi 1 transaksi dari foto struk belanja.',
-    strict: true,
     input_schema: {
       type: 'object', additionalProperties: false,
       required: ['amount', 'currency', 'desc', 'category', 'side', 'date', 'confidence'],
@@ -52,6 +51,19 @@ export async function scanReceipt(dataUrl, ctx) {
         date: { type: 'string', description: 'Tanggal struk YYYY-MM-DD; kalau tak terbaca pakai hari ini.' },
         note: { type: 'string', description: 'Catatan singkat opsional (mis. item utama).' },
         confidence: { type: 'number', description: 'Keyakinan pada kategori, 0..1.' },
+        items: {
+          type: 'array',
+          description: 'Rincian tiap baris barang di struk (untuk lacak harga per item). Kosongkan kalau struk tak merinci item.',
+          items: {
+            type: 'object', additionalProperties: false, required: ['name', 'price'],
+            properties: {
+              name: { type: 'string', description: 'Nama barang apa adanya di struk, mis. "Havuç", "Süt 1L".' },
+              qty: { type: 'number', description: 'Kuantitas/berat (mis. 2 atau 0.75 untuk 750g). Default 1 kalau tak jelas.' },
+              unit: { type: 'string', description: 'Satuan: kg, gr, lt, adet/pcs, dll. Kosong kalou tak ada.' },
+              price: { type: 'number', description: 'Harga total baris itu (positif).' },
+            },
+          },
+        },
       },
     },
   };
@@ -59,7 +71,9 @@ export async function scanReceipt(dataUrl, ctx) {
   const sys = 'Kamu asisten pencatat keuangan pribadi. Baca foto struk dan panggil tool catat_struk '
     + 'dengan 1 transaksi. amount = total akhir dibayar (positif). Mata uang: ₺/TL/Turki = TRY, Rp/Indonesia = IDR. '
     + 'category WAJIB dari daftar enum; kalau tidak yakin pilih yang paling mendekati dan set confidence rendah. '
-    + 'Jangan mengarang nominal — kalau total tak terbaca, perkirakan dari item dan turunkan confidence.';
+    + 'Jangan mengarang nominal — kalau total tak terbaca, perkirakan dari item dan turunkan confidence. '
+    + 'Isi juga "items": tiap baris barang di struk dengan nama apa adanya, qty/berat, satuan, dan harga baris — '
+    + 'ini dipakai untuk melacak harga per barang dari waktu ke waktu. Kosongkan kalau struk tidak merinci item.';
 
   const body = {
     model: aiModel(), max_tokens: 1024, system: sys,
@@ -98,5 +112,8 @@ export async function scanReceipt(dataUrl, ctx) {
   if (!cats.includes(r.category)) r.category = '';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date || '')) r.date = ctx.today;
   r.confidence = Math.max(0, Math.min(1, Number(r.confidence) || 0));
+  r.items = Array.isArray(r.items) ? r.items
+    .map((it) => ({ name: String(it.name || '').trim(), qty: Math.abs(Number(it.qty) || 0) || 1, unit: String(it.unit || '').trim(), price: Math.abs(Number(it.price) || 0) }))
+    .filter((it) => it.name && it.price) : [];
   return r;
 }

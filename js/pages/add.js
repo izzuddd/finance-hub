@@ -3,6 +3,7 @@
 import * as db from '../db.js';
 import * as M from '../model.js';
 import * as ai from '../ai.js';
+import * as price from '../price.js';
 import { esc, fmtIDR, fmtTL, fmtMoney, parseAmount, todayStr, cycleOf, cycleLabel, uid } from '../util.js';
 import { $, toast, openModal, row } from '../ui.js';
 
@@ -80,10 +81,12 @@ async function onScan(el, S, file) {
     const r = await ai.scanReceipt(img, { categories: M.categoryNames(), today: todayStr() });
     saveDraft();
     st.draft = { ...st.draft, amount: r.amount ? String(r.amount) : '', category: r.category || st.draft.category || defaultCat(),
-      sign: r.side, desc: r.desc || '', date: r.date, from: r.currency === 'TRY' ? 'AKBANK' : 'Mandiri', to: st.draft.to, note: r.note || '' };
+      sign: r.side, desc: r.desc || '', date: r.date, from: r.currency === 'TRY' ? 'AKBANK' : 'Mandiri', to: st.draft.to, note: r.note || '',
+      _items: r.items || [], _cur: r.currency };
     render(el, S);
     const pct = Math.round(r.confidence * 100);
-    toast(`Struk terbaca ✓ ${r.category || '(kategori?)'} — cek & edit dulu (yakin ${pct}%)`, 4500);
+    const nItem = (r.items || []).length;
+    toast(`Struk terbaca ✓ ${r.category || '(kategori?)'}${nItem ? ` · ${nItem} item harga` : ''} — cek & edit dulu (yakin ${pct}%)`, 4500);
   } catch (e) {
     if (hint) hint.textContent = '';
     if (btn) btn.classList.remove('busy');
@@ -174,8 +177,14 @@ function save(el, S) {
   } else {
     if (!desc) return toast('Isi keterangan');
     const income = (st.draft.sign || defaultSide(cat)) === 'in';
-    M.saveTx({ id: uid('tx-'), date, desc, category: cat, amount: income ? Math.abs(amt) : -Math.abs(amt), account: from, to: '', note, link: '' });
-    toast('Tersimpan ✓ ' + (income ? '▲ ' : '▼ ') + fmtMoney(amt, M.isTRY(from) ? 'TRY' : 'IDR'));
+    const txId = uid('tx-');
+    M.saveTx({ id: txId, date, desc, category: cat, amount: income ? Math.abs(amt) : -Math.abs(amt), account: from, to: '', note, link: '' });
+    let extra = '';
+    if (!income && st.draft._items && st.draft._items.length) {
+      const nn = price.logItems(st.draft._items, { date, currency: M.isTRY(from) ? 'TRY' : 'IDR', store: desc, link: txId });
+      if (nn) extra = ` · ${nn} harga barang dilacak`;
+    }
+    toast('Tersimpan ✓ ' + (income ? '▲ ' : '▼ ') + fmtMoney(amt, M.isTRY(from) ? 'TRY' : 'IDR') + extra);
   }
   st.draft = { from, date, category: cat, sign: st.draft.sign, to: $('fTo')?.value };
   render(el, S);

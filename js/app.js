@@ -16,6 +16,7 @@ import * as insight from './pages/insight.js';
 import * as settings from './pages/settings.js';
 import * as trip from './pages/trip.js';
 import * as kredit from './pages/kredit.js';
+import * as harga from './pages/harga.js';
 
 const PAGES = {
   home: { title: 'Finance Hub', mod: home },
@@ -28,6 +29,7 @@ const PAGES = {
   budget: { title: 'Budget', mod: budget },
   plan: { title: 'Rencana', mod: plan },
   trip: { title: 'Trip & Acara', mod: trip },
+  harga: { title: 'Harga Barang', mod: harga },
   settings: { title: 'Pengaturan', mod: settings },
 };
 const S = { page: 'add' };
