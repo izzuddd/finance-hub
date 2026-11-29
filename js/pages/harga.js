@@ -31,7 +31,7 @@ function listHTML() {
 function detailHTML(norm) {
   const recs = price.history(norm);
   if (!recs.length) { st.open = null; return ''; }
-  const name = recs[recs.length - 1].name, cur = recs[recs.length - 1].currency;
+  const last0 = recs[recs.length - 1], name = last0.canon || last0.name, cur = last0.currency;
   const labels = recs.map((r) => String(r.date).slice(2));
   const chart = recs.length > 1
     ? lineChart(labels, [{ name: 'Harga/unit', color: PALETTE[0], values: recs.map((r) => Number(r.unitPrice) || 0), area: true }], { zero: true })
@@ -41,8 +41,8 @@ function detailHTML(norm) {
   const pct = fu > 0 ? Math.round(((lu - fu) / fu) * 100) : 0;
   const summary = `<div class="note">Dari <b>${fmtMoney(fu, cur)}</b> (${esc(first.date)}) → <b>${fmtMoney(lu, cur)}</b> (${esc(last.date)}) · ${trendTag(pct)} · <span class="m">ketuk baris untuk ubah</span></div>`;
   const rows = recs.slice().reverse().map((r) => row(
-    `${esc(r.date)}${r.store ? ' · ' + esc(r.store) : ''}`,
-    `${r.qty}${r.unit ? ' ' + esc(r.unit) : ''} · total ${fmtMoney(Number(r.price) || 0, r.currency)}`,
+    esc(r.name),
+    `${esc(r.date)}${r.store ? ' · ' + esc(r.store) : ''} · ${r.qty}${r.unit ? ' ' + esc(r.unit) : ''} · ${fmtMoney(Number(r.price) || 0, r.currency)}`,
     `${fmtMoney(Number(r.unitPrice) || 0, r.currency)}<span class="m">/${r.unit || 'unit'}</span>`,
     `<button class="edit-ico" data-del="${esc(r.id)}">🗑</button>`,
     ` data-edit="${esc(r.id)}" role="button" tabindex="0"`,
@@ -56,7 +56,8 @@ function recordModal(el, S, rec, nameHint, curHint) {
   openModal({ title: rec ? 'Ubah harga' : 'Tambah harga manual', sub: rec ? esc(r.name) : 'Catat harga sebuah barang',
     fields: [
       { k: 'date', label: 'Tanggal', type: 'date', value: r.date || todayStr() },
-      { k: 'name', label: 'Nama barang', type: 'text', value: r.name || nameHint || '', placeholder: 'mis. Havuç' },
+      { k: 'name', label: 'Nama di struk', type: 'text', value: r.name || nameHint || '', placeholder: 'mis. M ELMA LEYDI KG' },
+      { k: 'canon', label: 'Nama grup/baku (opsional)', type: 'text', value: r.canon || '', placeholder: 'mis. Apel — untuk gabung lintas toko' },
       { k: 'qty', label: 'Qty / berat', type: 'number', value: r.qty ?? 1 },
       { k: 'unit', label: 'Satuan (kg, adet, lt…)', type: 'text', value: r.unit || '' },
       { k: 'price', label: 'Harga total baris', type: 'number', value: r.price ?? '' },
@@ -65,9 +66,10 @@ function recordModal(el, S, rec, nameHint, curHint) {
     onSave: (v) => {
       const qty = Math.abs(Number(v.qty) || 0) || 1, p = Math.abs(Number(v.price) || 0);
       if (!String(v.name).trim() || !p) throw new Error('Isi nama & harga');
-      const norm = price.normName(v.name);
+      const canon = String(v.canon || '').trim();
+      const norm = price.normName(canon || v.name);
       db.put('price_log', {
-        id: r.id || uid('pr-'), date: v.date || todayStr(), name: String(v.name).trim(), norm,
+        id: r.id || uid('pr-'), date: v.date || todayStr(), name: String(v.name).trim(), canon, norm,
         qty, unit: String(v.unit || '').trim(), price: p, unitPrice: Math.round((p / qty) * 100) / 100,
         currency: v.currency || 'TRY', store: String(v.store || '').trim(), link: r.link || '',
       });
@@ -82,7 +84,7 @@ function recordModal(el, S, rec, nameHint, curHint) {
 export function render(el, S) {
   if (st.open) {
     el.innerHTML = detailHTML(st.open);
-    const recs = price.history(st.open), nm = recs.length ? recs[recs.length - 1].name : '', cur = recs.length ? recs[recs.length - 1].currency : 'TRY';
+    const recs = price.history(st.open), lastR = recs[recs.length - 1] || {}, nm = lastR.canon || lastR.name || '', cur = lastR.currency || 'TRY';
     const back = $('pBack'); if (back) back.onclick = () => { st.open = null; render(el, S); };
     const add = $('pAdd'); if (add) add.onclick = () => recordModal(el, S, null, nm, cur);
     el.querySelectorAll('[data-del]').forEach((n) => n.addEventListener('click', (e) => { e.stopPropagation(); price.removeRow(n.dataset.del); if (!price.history(st.open).length) st.open = null; render(el, S); }));

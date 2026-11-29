@@ -16,7 +16,7 @@ export const SCHEMA = {
   pockets: ['id', 'name', 'order', 'goal', 'monthly', 'calOri', 'calJmo', 'calLiquid', 'calDate', 'tuitionTL', 'tuitionRate', 'active'],
   pocket_targets: ['id', 'cycle', 'pocket', 'target', 'paid', 'timing', 'payfrom'],
   saving_log: ['id', 'date', 'desc', 'amount', 'onBudget', 'pocket', 'talanganTo', 'note', 'talangan'],
-  price_log: ['id', 'date', 'name', 'norm', 'qty', 'unit', 'price', 'unitPrice', 'currency', 'store', 'link'],
+  price_log: ['id', 'date', 'name', 'norm', 'qty', 'unit', 'price', 'unitPrice', 'currency', 'store', 'link', 'canon'],
   talangan: ['id', 'item', 'harga', 'duration', 'start', 'usage', 'done', 'note', 'order'],
   talangan_pay: ['id', 'talangan', 'cycle', 'amount'],
   loans: ['id', 'date', 'name', 'amount', 'pocket', 'paid', 'paidDate', 'note'],

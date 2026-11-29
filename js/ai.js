@@ -74,6 +74,7 @@ export async function scanReceipt(dataUrl, ctx) {
               qty: { type: 'number', description: 'Kuantitas/berat (mis. 2 atau 0.75 untuk 750g). Default 1 kalau tak jelas.' },
               unit: { type: 'string', description: 'Satuan: kg, gr, lt, adet/pcs, dll. Kosong kalou tak ada.' },
               price: { type: 'number', description: 'Harga total baris itu (positif).' },
+              canonical: { type: 'string', description: 'Nama BAKU & generik barang ini dalam Bahasa Indonesia — tanpa merek, varietas, atau berat. Mis. "Apel" (dari Elma/M ELMA LEYDI), "Wortel" (Havuç), "Susu" (Süt), "Pisang" (Muz), "Bawang Merah" (Soğan), "Cokelat" (Çikolata). Dipakai mengelompokkan barang sama walau namanya beda antar toko.' },
               category: { type: 'string', enum: cats, description: 'Kategori untuk BARANG INI: bahan masak/sayur/buah/daging=Food, sabun/pembersih/rumah tangga=Household, cemilan/cokelat/granola/mie instan/kopi=Wants. Dari enum.' },
             },
           },
@@ -86,9 +87,10 @@ export async function scanReceipt(dataUrl, ctx) {
     + 'dengan 1 transaksi. amount = total akhir dibayar (positif). Mata uang: ₺/TL/Turki = TRY, Rp/Indonesia = IDR. '
     + 'category WAJIB dari daftar enum; kalau tidak yakin pilih yang paling mendekati dan set confidence rendah. '
     + 'Jangan mengarang nominal — kalau total tak terbaca, perkirakan dari item dan turunkan confidence. '
-    + 'Isi juga "items": tiap baris barang di struk dengan nama apa adanya, qty/berat, satuan, harga baris, '
-    + 'DAN category per barang (bahan masak/sayur/buah/daging=Needs-Food, sabun/pembersih=Needs-Household, '
-    + 'cemilan/cokelat/granola/mie instan/kopi=Wants). Ini dipakai untuk lacak harga & pisah transaksi per kategori. '
+    + 'Isi juga "items": tiap baris barang di struk dengan nama apa adanya (name), nama baku generik Bahasa Indonesia '
+    + '(canonical, mis. "Apel" dari "M ELMA LEYDI KG"), qty/berat, satuan, harga baris, DAN category per barang '
+    + '(bahan masak/sayur/buah/daging=Needs-Food, sabun/pembersih=Needs-Household, cemilan/cokelat/granola/mie instan/kopi=Wants). '
+    + 'canonical dipakai mengelompokkan barang sama lintas toko — pakai nama paling generik tanpa merek/varietas. '
     + 'Kosongkan items kalau struk tidak merinci barang.';
 
   const model = aiModel();
@@ -143,7 +145,7 @@ export async function scanReceipt(dataUrl, ctx) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date || '')) r.date = ctx.today;
   r.confidence = Math.max(0, Math.min(1, Number(r.confidence) || 0));
   r.items = Array.isArray(r.items) ? r.items
-    .map((it) => ({ name: String(it.name || '').trim(), qty: Math.abs(Number(it.qty) || 0) || 1, unit: String(it.unit || '').trim(), price: Math.abs(Number(it.price) || 0), category: cats.includes(it.category) ? it.category : (r.category || '') }))
+    .map((it) => ({ name: String(it.name || '').trim(), canonical: String(it.canonical || '').trim(), qty: Math.abs(Number(it.qty) || 0) || 1, unit: String(it.unit || '').trim(), price: Math.abs(Number(it.price) || 0), category: cats.includes(it.category) ? it.category : (r.category || '') }))
     .filter((it) => it.name && it.price) : [];
   return r;
 }
