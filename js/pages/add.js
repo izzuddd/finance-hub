@@ -5,7 +5,7 @@ import * as M from '../model.js';
 import * as ai from '../ai.js';
 import * as price from '../price.js';
 import { esc, fmtIDR, fmtTL, fmtMoney, parseAmount, todayStr, cycleOf, cycleLabel, uid } from '../util.js';
-import { $, toast, openModal, row } from '../ui.js';
+import { $, toast, openModal, closeModal, row } from '../ui.js';
 
 const st = { draft: {} };
 
@@ -80,6 +80,13 @@ async function onScan(el, S, file) {
     const img = await ai.fileToImageData(file);
     const r = await ai.scanReceipt(img, { categories: M.categoryNames(), today: todayStr() });
     saveDraft();
+    const distinct = new Set((r.items || []).map((i) => i.category).filter(Boolean));
+    if (btn) btn.classList.remove('busy');
+    if ((r.items || []).length && distinct.size > 1) { // struk campur → layar pisah per kategori
+      if (hint) hint.textContent = '';
+      openSplitReview(el, S, r);
+      return;
+    }
     st.draft = { ...st.draft, amount: r.amount ? String(r.amount) : '', category: r.category || st.draft.category || defaultCat(),
       sign: r.side, desc: r.desc || '', date: r.date, from: r.currency === 'TRY' ? 'AKBANK' : 'Mandiri', to: st.draft.to, note: r.note || '',
       _items: r.items || [], _cur: r.currency };
@@ -92,6 +99,60 @@ async function onScan(el, S, file) {
     if (btn) btn.classList.remove('busy');
     toast(e.message || 'Scan gagal', 6000);
   }
+}
+// Group items by category; amounts scaled pro-rata so they sum to the receipt total (spreads discounts).
+function splitGroups(items, total) {
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const allSum = items.reduce((a, i) => a + (Number(i.price) || 0), 0);
+  const scale = allSum > 0 && total > 0 ? total / allSum : 1;
+  const map = new Map();
+  items.forEach((it) => { const c = it.category || ''; const g = map.get(c) || { category: c, items: [], raw: 0 }; g.items.push(it); g.raw += Number(it.price) || 0; map.set(c, g); });
+  const groups = [...map.values()].map((g) => ({ category: g.category, items: g.items, amount: r2(g.raw * scale) }));
+  if (total > 0 && groups.length) { // fix rounding drift onto the biggest group
+    const diff = r2(total - groups.reduce((a, g) => a + g.amount, 0));
+    if (diff) { const big = groups.reduce((m, g) => (g.amount > m.amount ? g : m), groups[0]); big.amount = r2(big.amount + diff); }
+  }
+  groups.sort((a, b) => b.amount - a.amount);
+  return groups;
+}
+// Review screen for a mixed receipt: one line per item (category editable), live subtotals, save as N transactions.
+function openSplitReview(el, S, r) {
+  const m = $('modal'), items = (r.items || []).map((it) => ({ ...it })), cur = r.currency === 'IDR' ? 'IDR' : 'TRY';
+  const total = Number(r.amount) || items.reduce((a, i) => a + (Number(i.price) || 0), 0);
+  const cats = M.categoryNames(), fmt = (n) => fmtMoney(n, cur);
+  let acct = cur === 'TRY' ? 'AKBANK' : 'Mandiri', date = /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : todayStr();
+  const sumHTML = () => { const g = splitGroups(items, total);
+    return g.map((x) => `<div class="s sub"><span>${esc(x.category || '(tanpa kategori)')} <span class="m">${x.items.length}×</span></span><span><b>${fmt(x.amount)}</b></span></div>`).join('')
+      + `<div class="s"><span><b>Total ${g.length} transaksi</b></span><span><b>${fmt(total)}</b></span></div>`; };
+  m.innerHTML = `<div class="grab"></div><h2>Pisah per kategori</h2>
+    <div class="sub">${esc(r.desc || 'Struk')} · ${fmt(total)} · ubah kategori barang bila ada yang salah</div>
+    <div class="mbody">
+      <div class="flex2"><div><label>Tanggal</label><input id="spDate" type="date" value="${date}"></div>
+        <div><label>Akun</label><select id="spAcct">${M.accountNames().map((a) => `<option${a === acct ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select></div></div>
+      <div class="splitsum" id="spSum">${sumHTML()}</div>
+      <label>Barang (${items.length})</label>
+      <div class="splititems">${items.map((it, i) => `<div class="s sub splititem"><span>${esc(it.name)} <span class="m">${fmt(Number(it.price) || 0)}</span></span>
+        <select data-ic="${i}">${cats.map((c) => `<option${c === it.category ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>`).join('')}</div>
+    </div>
+    <div class="mbtns"><button class="btn ghost" id="spCancel">Batal</button><button class="btn" id="spSave"></button></div>`;
+  const refresh = () => { $('spSum').innerHTML = sumHTML(); $('spSave').textContent = 'Simpan ' + splitGroups(items, total).length + ' transaksi'; };
+  $('spDate').onchange = () => { date = $('spDate').value || date; };
+  $('spAcct').onchange = () => { acct = $('spAcct').value; };
+  m.querySelectorAll('[data-ic]').forEach((sel) => sel.addEventListener('change', () => { items[+sel.dataset.ic].category = sel.value; refresh(); }));
+  $('spCancel').onclick = closeModal;
+  $('spSave').onclick = () => {
+    const groups = splitGroups(items, total).filter((g) => g.amount > 0 && g.category);
+    if (!groups.length) return toast('Isi kategori minimal 1 barang');
+    const link = uid('lk-');
+    groups.forEach((g) => M.saveTx({ id: uid('tx-'), date, desc: r.desc || 'Struk', category: g.category, amount: -Math.abs(g.amount), account: acct, to: '', note: 'struk (split)', link }));
+    price.logItems(items, { date, currency: cur, store: r.desc || '', link });
+    closeModal();
+    toast(`Tersimpan ✓ ${groups.length} transaksi · ${fmt(total)}`, 4500);
+    st.draft = { from: acct, date, category: groups[0].category, sign: 'out' };
+    render(el, S);
+  };
+  refresh();
+  $('overlay').classList.add('show');
 }
 function recentDescs(income) {
   const seen = new Set();

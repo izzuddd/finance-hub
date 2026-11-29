@@ -183,6 +183,11 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--brand); pa
 .scanrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .scanrow .note { margin: 0; flex: 1 1 160px; }
 .btn.busy { opacity: 0.55; pointer-events: none; }
+.splitsum { background: var(--card-2, rgba(255,255,255,.03)); border-radius: 10px; padding: 4px 10px; margin: 6px 0; }
+.splititems { max-height: 42vh; overflow-y: auto; margin-top: 4px; }
+.splititem { display: flex; align-items: center; gap: 8px; }
+.splititem > span:first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.splititem select { flex: 0 0 auto; max-width: 48%; font-size: 12.5px; padding: 4px 6px; }
 .refresh, .edit-ico { background: none; border: 0; color: var(--brand); cursor: pointer; font-size: 12.5px; padding: 2px 6px; }
 .edit-ico { font-size: 15px; } .edit-ico.corner { position: absolute; top: 6px; right: 4px; }
 .mv { background: var(--brand-soft); border: 0; border-radius: 6px; color: var(--brand); width: 24px; height: 22px; cursor: pointer; margin-left: 3px; }
