@@ -60,7 +60,7 @@ function pocketsView() {
   h += `<div class="note">Dari total <b>${fmtIDR(totalReal)}</b>: <b>saldo asli ${fmtIDR(totOri)}</b> + cicilan talangan yang parkir <b>${fmtIDR(totBorrowed)}</b>. Talangan masih di luar: <b>${fmtIDR(talOutstanding)}</b> → nilai penuh <b>${fmtIDR(totalReal + talOutstanding)}</b>.</div>`;
   h += `<div class="flex2"><button class="btn" id="moDep">✓ Setoran bulanan sekaligus</button><button class="btn ghost" id="addLog">+ Catat manual</button></div>`;
   h += card('Kantong — ketuk untuk rincian', P.map((p) => {
-    const open = st.open === p.name, isEF = /emergency/i.test(p.name);
+    const open = st.open === p.name;
     const sisaOut = sum(p.talangan, (t) => Number(t.sisa) || 0); // talangan kantong ini yang masih di luar
     const right = sisaOut ? `talangan di luar ${fmtIDR(sisaOut)}` : (p.goal ? 'goal ' + fmtIDR(p.goal) : 'target ' + currentCycle().slice(0, 4) + ': ' + fmtIDR(p.targetYear));
     let x = `<div class="comp${open ? ' open' : ''}"><div data-pocket="${esc(p.name)}" role="button" tabindex="0">
@@ -71,13 +71,11 @@ function pocketsView() {
       const checked = Number(p.calOri) || p.actual;
       x += `<div class="det"><div class="s"><span><b>Komposisi</b> <button class="refresh" data-cal="${esc(p.name)}">kalibrasi</button></span><span><b>${fmtIDR(checked)}</b></span></div>`;
       if (p.calDate) x += `<div class="s sub"><span>Dicek ${esc(p.calDate)} · selisih vs catatan ${fmtIDR(Number(p.calOri) - p.actual)}</span><span></span></div>`;
-      x += `<div class="s sub"><span>Uang asli kantong (${pct(p.ori, checked)}%)</span><span><b>${fmtIDR(p.ori)}</b></span></div>
-            <div class="s sub"><span>Cicilan talangan yang parkir di sini (${pct(p.borrowed, checked)}%)</span><span>${fmtIDR(p.borrowed)}</span></div>`;
-      if (isEF) {
-        const jmo = Number(p.calJmo) || 0, liquid = (Number(p.calLiquid) || (checked - jmo));
-        x += `<div class="s"><span><b>Likuid vs JMO</b></span><span></span></div><div class="s sub"><span>JMO (sulit dicairkan)</span><span>${fmtIDR(jmo)}</span></div>
-              <div class="s sub"><span>Likuid (Bibit)</span><span>${fmtIDR(liquid)}</span></div><div class="s sub2"><span>… uang asli</span><span>${fmtIDR(liquid - p.borrowed)}</span></div>`;
-      }
+      const bibitPocket = /emergency|wifey/i.test(p.name);
+      x += `<div class="s sub"><span>${bibitPocket ? 'Saldo Bibit' : 'Uang asli kantong'} (${pct(p.ori, checked)}%)</span><span><b>${fmtIDR(p.ori)}</b></span></div>
+            <div class="s sub"><span>${bibitPocket ? 'Talangan yang Belum Dilunasi' : 'Cicilan talangan yang parkir di sini'} (${pct(p.borrowed, checked)}%)</span><span>${fmtIDR(p.borrowed)}</span></div>`;
+      if (bibitPocket) x += `<div class="s"><span><b>Total ${esc(p.name)}</b></span><span><b>${fmtIDR(p.ori + p.borrowed)}</b></span></div>`;
+      if (Number(p.calJmo) > 0) x += `<div class="s sub"><span>JMO (sulit dicairkan)</span><span>${fmtIDR(Number(p.calJmo))}</span></div>`;
       p.talangan.forEach((t) => { x += `<div class="s sub"><span>${esc(t.item)} <span class="badge w">sisa ${fmtIDR(t.sisa)}</span></span><span>${fmtIDR(t.collected)}</span></div>`; });
       x += `<div class="s"><span><b>Rencana target</b> <button class="refresh" data-plan="${esc(p.name)}">atur</button></span><span></span></div>` + planLines(p);
       if (Number(p.tuitionTL)) x += phdLines(p);
