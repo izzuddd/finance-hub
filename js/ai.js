@@ -12,17 +12,30 @@ export const setAiModel = (v) => localStorage.setItem('hub.aiModel', v || 'claud
 export const hasAI = () => !!aiKey();
 
 // Downscale a camera photo so the upload is small and cheap (long edge ≤ 1568 px, JPEG q0.82).
-// Honors EXIF orientation via createImageBitmap so portrait receipts aren't sideways.
+// Robust across iOS Safari: tries createImageBitmap (handles EXIF), falls back to <img>.
 export async function fileToImageData(file, max = 1568) {
-  let bmp;
-  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
-  catch { bmp = await createImageBitmap(file); }
-  const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
-  const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+  const img = await loadBitmap(file);
+  const w0 = img.width || img.naturalWidth, h0 = img.height || img.naturalHeight;
+  if (!w0 || !h0) { cleanup(img); throw new Error('Foto tidak terbaca. Coba foto ulang yang lebih terang/jelas.'); }
+  const scale = Math.min(1, max / Math.max(w0, h0)) || 1;
+  const w = Math.max(1, Math.round(w0 * scale)), h = Math.max(1, Math.round(h0 * scale));
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  cv.getContext('2d').drawImage(bmp, 0, 0, w, h);
-  bmp.close && bmp.close();
+  cv.getContext('2d').drawImage(img, 0, 0, w, h);
+  cleanup(img);
   return cv.toDataURL('image/jpeg', 0.82); // data:image/jpeg;base64,....
+}
+function cleanup(img) { if (img && img.close) img.close(); if (img && img.src && img.src.startsWith('blob:')) URL.revokeObjectURL(img.src); }
+async function loadBitmap(file) {
+  if (window.createImageBitmap) {
+    try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch {}
+    try { return await createImageBitmap(file); } catch {}
+  }
+  return await new Promise((res, rej) => {
+    const url = URL.createObjectURL(file); const im = new Image();
+    im.onload = () => res(im);
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Foto tidak terbaca (format tak didukung). Coba JPG/PNG.')); };
+    im.src = url;
+  });
 }
 
 // dataUrl: "data:image/jpeg;base64,..."; ctx: { categories:[names], today:'YYYY-MM-DD' }
@@ -103,8 +116,13 @@ export async function scanReceipt(dataUrl, ctx) {
   }
   const data = await res.json();
   const use = (data.content || []).find((b) => b.type === 'tool_use' && b.name === 'catat_struk');
-  if (!use || !use.input) throw new Error('AI tidak mengembalikan hasil yang bisa dibaca.');
-  const r = use.input;
+  let r = use && use.input;
+  if (!r) { // model replied with text instead of calling the tool — try to parse JSON out of it
+    const txt = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+    const mj = txt.match(/\{[\s\S]*\}/);
+    if (mj) { try { r = JSON.parse(mj[0]); } catch {} }
+  }
+  if (!r) throw new Error('AI tidak mengembalikan hasil yang bisa dibaca. Coba foto struk lebih jelas/terang.');
   // normalise
   r.amount = Math.abs(Number(r.amount) || 0);
   r.currency = r.currency === 'IDR' ? 'IDR' : 'TRY';
