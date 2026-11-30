@@ -84,7 +84,8 @@ function pocketsView() {
         x += `<div class="s sub"><span>Saldo Bibit <span class="m">bisa dipakai</span> (${pct(liquid, grand)}%)</span><span><b>${fmtIDR(liquid)}</b></span></div>`;
         if (jmo > 0) x += `<div class="s sub"><span>JMO (sulit dicairkan) (${pct(jmo, grand)}%)</span><span>${fmtIDR(jmo)}</span></div>`;
         if (sisaOut > 0) x += `<div class="s sub"><span>Talangan yang Belum Dilunasi <span class="m">(masih di luar)</span> (${pct(sisaOut, grand)}%)</span><span>${fmtIDR(sisaOut)}</span></div>${talDetail}`;
-        x += `<div class="s"><span><b>Total ${esc(p.name)}</b> <span class="m">Bibit + JMO + Talangan</span></span><span><b>${fmtIDR(grand)}</b></span></div>`;
+        const totLabel = ['Bibit', jmo > 0 ? 'JMO' : null, sisaOut > 0 ? 'Talangan' : null].filter(Boolean).join(' + ');
+        x += `<div class="s"><span><b>Total ${esc(p.name)}</b> <span class="m">${totLabel}</span></span><span><b>${fmtIDR(grand)}</b></span></div>`;
       } else {
         x += `<div class="s sub"><span>Uang asli kantong (${pct(p.ori, checked)}%)</span><span><b>${fmtIDR(p.ori)}</b></span></div>
               <div class="s sub"><span>Cicilan talangan yang parkir di sini (${pct(p.borrowed, checked)}%)</span><span>${fmtIDR(p.borrowed)}</span></div>`;
