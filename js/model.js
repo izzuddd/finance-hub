@@ -323,7 +323,9 @@ export const talanganDue = (t, cycle) => !t.start || cycle >= String(t.start).sl
  *  cycle it was paid (e.g. a 1-month talangan) instead of collapsing to 0 once monthsLeft hits 0. */
 export function talanganInstalment(t, cycle) {
   const pay = t.payments.find((p) => p.cycle === cycle);
-  if (pay) return Number(pay.amount) || 0;
+  // Show a recorded payment in its cycle — but a CLOSED (done) talangan must not bill a FUTURE cycle
+  // (that'd be a stale/orphan pay entry left over from before it was closed/restructured).
+  if (pay && !(t.done && cycle > currentCycle())) return Number(pay.amount) || 0;
   if (t.done || t.sisa <= 0.5 || t.monthsLeft <= 0 || !talanganDue(t, cycle)) return 0;
   const now = currentCycle();
   const paidCycles = new Set(t.payments.map((p) => p.cycle));
