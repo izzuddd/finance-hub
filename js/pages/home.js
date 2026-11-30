@@ -16,6 +16,7 @@ const ICON = {
   map: S('<path d="m9 4 6 2 6-2v14l-6 2-6-2-6 2V6l6-2Z"/><path d="M9 4v14M15 6v14"/>'),
   plane: S('<path d="M2 16.5 21 11a2 2 0 0 0-1.3-3.7l-4.2.9-5-4.7-2 .5 2.8 5.2-3.9.8-2-1.6-1.6.4 1.9 4"/>'),
   plus: S('<path d="M12 5v14M5 12h14"/>'),
+  tag: S('<path d="M3 11.5V5a2 2 0 0 1 2-2h6.5a2 2 0 0 1 1.4.6l7 7a2 2 0 0 1 0 2.8l-6.5 6.5a2 2 0 0 1-2.8 0l-7-7A2 2 0 0 1 3 11.5Z"/><circle cx="7.5" cy="7.5" r="1.3"/>'),
   gear: S('<circle cx="12" cy="12" r="3.2"/><path d="M19.4 12.9a7.6 7.6 0 0 0 0-1.8l1.8-1.4-1.8-3.1-2.2.7a7.4 7.4 0 0 0-1.6-.9L15 3h-6l-.3 2.4a7.4 7.4 0 0 0-1.6.9l-2.2-.7-1.8 3.1 1.8 1.4a7.6 7.6 0 0 0 0 1.8l-1.8 1.4 1.8 3.1 2.2-.7c.5.4 1 .7 1.6.9L9 21h6l.3-2.4c.6-.2 1.1-.5 1.6-.9l2.2.7 1.8-3.1-1.8-1.4Z"/>'),
   eye: S('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>'),
   eyeOff: S('<path d="m3 3 18 18"/><path d="M10.6 6.2A10.9 10.9 0 0 1 12 5c6.5 0 10 7 10 7a18.5 18.5 0 0 1-3.1 3.9M6.6 6.6A18.4 18.4 0 0 0 2 12s3.5 7 10 7a10.8 10.8 0 0 0 4-.8"/><path d="M9.5 9.6A3 3 0 0 0 14.4 14"/>'),
@@ -23,7 +24,7 @@ const ICON = {
 
 const FEATURES = [
   ['saving', 'Tabungan', 'wallet'], ['kredit', 'Kredit', 'card'], ['budget', 'Budget', 'receipt'], ['insight', 'Insight', 'chart'],
-  ['plan', 'Rencana', 'map'], ['trip', 'Trip', 'plane'], ['add', 'Catat', 'plus'], ['settings', 'Pengaturan', 'gear'],
+  ['plan', 'Rencana', 'map'], ['trip', 'Trip', 'plane'], ['add', 'Catat', 'plus'], ['harga', 'Harga Barang', 'tag'],
 ];
 
 // Each bank's signature colour, ATM-card style. [background, text, muted-text]

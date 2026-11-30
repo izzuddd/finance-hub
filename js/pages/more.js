@@ -13,13 +13,10 @@ const ICON = {
   tag: S('<path d="M3 11.5V5a2 2 0 0 1 2-2h6.5a2 2 0 0 1 1.4.6l7 7a2 2 0 0 1 0 2.8l-6.5 6.5a2 2 0 0 1-2.8 0l-7-7A2 2 0 0 1 3 11.5Z"/><circle cx="7.5" cy="7.5" r="1.3"/>'),
 };
 const MENU = [
-  ['insight', 'Insight', 'Grafik, distribusi & cerita keuangan', 'chart'],
   ['saving', 'Tabungan', 'Kantong, talangan, target menabung', 'wallet'],
-  ['kredit', 'Kredit', 'Kartu kredit & pinjaman', 'card'],
-  ['plan', 'Rencana', 'Proyeksi cashflow & skenario', 'map'],
   ['trip', 'Trip & Acara', 'Trip, mudik, budget per acara', 'plane'],
   ['harga', 'Harga Barang', 'Riwayat harga per item dari struk', 'tag'],
-  ['settings', 'Pengaturan', 'Google Sheets, impor/ekspor, kurs', 'gear'],
+  ['kredit', 'Kredit', 'Kartu kredit & pinjaman', 'card'],
 ];
 const nav = (p) => window.__hub && window.__hub.nav(p);
 
