@@ -1,10 +1,11 @@
 // Trips & events (mudik, liburan, hampers Lebaran…): plan items, agenda, gear, daily spending.
 import * as db from '../db.js';
 import * as M from '../model.js';
-import { esc, fmtIDR, todayStr, uid, parseAmount, weekday, fmtShort, sum, cycleLabel } from '../util.js';
+import { esc, fmtIDR, fmtTL, todayStr, uid, parseAmount, weekday, fmtShort, sum, cycleLabel, currentCycle } from '../util.js';
 import { $, toast, openModal, tile, tiles, card, row, seg, bindSeg, moneyCls, empty, collapsible } from '../ui.js';
 
-const st = { ev: null, sub: 'plan', pick: false, open: { tCal: true }, calMode: 'month', calMonth: '', calYear: 0, calDay: '', calAll: true };
+const st = { ev: null, sub: 'plan', pick: false, open: { tCal: true }, calMode: 'month', calMonth: '', calYear: 0, calDay: '', calAll: true,
+  tl: (() => { try { return localStorage.getItem('tripTL') === '1'; } catch { return false; } })() }; // TL conversion toggle, per device
 // one colour per item category, used by the category totals and the calendar marks
 export const CAT_COLOR = { TIKET: '#2f6fed', HOTEL: '#7c5cff', TRANSPORT: '#e8873b', FOOD: '#189a5c', OLEH2: '#e0699b', GIFT: '#d64545', OTHER: '#8a94a6' };
 const SPEND_CATS = ['FOOD', 'TRANSPORT', 'TIKET', 'HOTEL', 'OLEH2', 'GIFT', 'OTHER'];
@@ -32,6 +33,7 @@ export function render(el, S) {
 }
 function bindTrip(el, S, D) {
   const nv = $('newEv'); if (nv) nv.onclick = () => editEvent(null);
+  const tt = $('tTL'); if (tt) tt.onchange = () => { st.tl = tt.checked; try { localStorage.setItem('tripTL', st.tl ? '1' : '0'); } catch { /* storage off */ } render(el, S); };
   el.querySelectorAll('[data-ev]').forEach((b) => b.addEventListener('click', () => { st.ev = b.dataset.ev; st.pick = false; render(el, S); }));
   const et = $('evToggle'); if (et) et.onclick = () => { st.pick = !st.pick; render(el, S); };
   el.querySelectorAll('[data-evdel]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); if (deleteEvent(b.dataset.evdel)) { st.pick = true; render(el, S); } }));
@@ -129,10 +131,13 @@ function planView(D) {
   // real-time expense = everything already paid: the Log Jajan + plan items (hotel, transport, tiket, …) that were ordered
   const paidItems = sum(D.items.filter((x) => x.orderDate && String(x.category || '').toUpperCase() !== 'FOOD'), (x) => Number(x.price) || 0);
   const realtime = D.spent + paidItems, sisa = D.planned - realtime;
+  // optional TL view: header (current-cycle) rate, shown right under the IDR amount
+  const rate = M.rateFor(currentCycle()), tlOn = st.tl && rate > 0;
+  const tl = (v) => (tlOn ? `<div class="m">≈ ${fmtTL(Math.round(v / rate))}</div>` : '');
   let h = tiles([
-    tile('Real time expense', fmtIDR(realtime), `<div class="m">log jajan ${fmtShort(D.spent)} + sudah dipesan ${fmtShort(paidItems)}</div>`),
-    tile('Sisa budget', `<span class="${moneyCls(sisa)}">${fmtIDR(sisa)}</span>`, '<div class="m">planned − real time</div>'),
-  ], 'two') + tiles([tile('Planned budget', fmtIDR(D.planned), `<div class="m">${D.items.length} item${Number(e.budget) ? ' · pagu kantong ' + fmtShort(e.budget) : ''}</div><button class="edit-ico corner" data-evedit="${e.id}">✎</button>`)], 'one');
+    tile('Real time expense', fmtIDR(realtime), tl(realtime) + `<div class="m">log jajan ${fmtShort(D.spent)} + sudah dipesan ${fmtShort(paidItems)}</div>`),
+    tile('Sisa budget', `<span class="${moneyCls(sisa)}">${fmtIDR(sisa)}</span>`, tl(sisa) + '<div class="m">planned − real time</div>'),
+  ], 'two') + `<label class="inl m" style="margin:6px 2px 10px"><input type="checkbox" id="tTL"${st.tl ? ' checked' : ''}${rate ? '' : ' disabled'}><span>Konversi ke TL${rate ? ` (₺1 = Rp ${rate.toLocaleString('id-ID')})` : ' — kurs belum diisi'}</span></label>` + tiles([tile('Planned budget', fmtIDR(D.planned), `<div class="m">${D.items.length} item${Number(e.budget) ? ' · pagu kantong ' + fmtShort(e.budget) : ''}</div><button class="edit-ico corner" data-evedit="${e.id}">✎</button>`)], 'one');
   h += categoryTotals(D);
   const itemRow = (it) => row(esc(it.item) + ` <span class="badge">${esc(it.category)}</span>`, [it.orderDate && 'dipesan ' + it.orderDate, it.note].filter(Boolean).map(esc).join(' · '),
     fmtIDR(it.price) + `<div class="mvs"><button class="mv" data-mv="${it.id}" data-dir="-1" aria-label="naik">↑</button><button class="mv" data-mv="${it.id}" data-dir="1" aria-label="turun">↓</button><button class="edit-ico" data-item="${it.id}">✎</button></div>`);
