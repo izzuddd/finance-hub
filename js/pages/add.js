@@ -132,13 +132,23 @@ function openSplitReview(el, S, r) {
       <div class="splitsum" id="spSum">${sumHTML()}</div>
       <label>Barang (${items.length})</label>
       <div class="splititems">${items.map((it, i) => `<div class="s sub splititem"><span>${esc(it.name)} <span class="m">${fmt(Number(it.price) || 0)}</span></span>
-        <select data-ic="${i}">${cats.map((c) => `<option${c === it.category ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>`).join('')}</div>
+        <select data-ic="${i}">${cats.map((c) => `<option${c === it.category ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+        <div class="spx"><input class="c" data-ix="${i}" data-f="canonical" value="${esc(it.canonical || '')}" placeholder="nama baku">
+        <input class="q" data-ix="${i}" data-f="qty" type="number" step="any" value="${it.qty ?? 1}"><input class="u" data-ix="${i}" data-f="unit" value="${esc(it.unit || '')}" placeholder="kg/adet">
+        <span class="m" id="spw${i}"></span></div>`).join('')}</div>
+      <div class="note">Cek nama baku, berat/jumlah & satuan — itu yang dipakai membandingkan harga antar toko. ⚠ = kemungkinan salah baca.</div>
     </div>
     <div class="mbtns"><button class="btn ghost" id="spCancel">Batal</button><button class="btn" id="spSave"></button></div>`;
   const refresh = () => { $('spSum').innerHTML = sumHTML(); $('spSave').textContent = 'Simpan ' + splitGroups(items, total).length + ' transaksi'; };
   $('spDate').onchange = () => { date = $('spDate').value || date; };
   $('spAcct').onchange = () => { acct = $('spAcct').value; };
   m.querySelectorAll('[data-ic]').forEach((sel) => sel.addEventListener('change', () => { items[+sel.dataset.ic].category = sel.value; refresh(); }));
+  // per-item unit price + sanity check against earlier records of the same item
+  const peek = (i) => { const it = items[i], { qty, unit } = price.normUnit(Math.abs(Number(it.qty) || 0) || 1, it.unit);
+    const up = Math.round(((Number(it.price) || 0) / qty) * 100) / 100, w = price.suspect({ name: it.name, norm: price.normName(it.canonical || it.name), unit, unitPrice: up });
+    $('spw' + i).innerHTML = `${fmt(up)}/${unit || 'unit'}${w ? ` <span class="badge w">⚠ ${esc(w)}</span>` : ''}`; };
+  items.forEach((_, i) => peek(i));
+  m.querySelectorAll('[data-ix]').forEach((n) => n.addEventListener('input', () => { items[+n.dataset.ix][n.dataset.f] = n.value; peek(+n.dataset.ix); }));
   $('spCancel').onclick = closeModal;
   $('spSave').onclick = () => {
     const groups = splitGroups(items, total).filter((g) => g.amount > 0 && g.category);
