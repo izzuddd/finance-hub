@@ -14,18 +14,22 @@ function trendTag(pct) {
   return `<span class="badge ${up ? 'r' : 'g'}">${up ? '▲' : '▼'} ${Math.abs(pct)}%</span>`;
 }
 
+// One block per item (baku name); under it one line per store, cheapest first. Tap a store → its history.
 function listHTML() {
-  let groups = price.groups();
+  let its = price.items();
   const q = st.q.trim().toLowerCase();
-  if (q) groups = groups.filter((g) => g.name.toLowerCase().includes(q) || g.norm.includes(q) || String(g.store).toLowerCase().includes(q));
-  if (!groups.length) return `<div class="note" style="padding:8px">${price.groups().length ? 'Tak ada yang cocok.' : 'Belum ada data harga. Scan struk di menu Catat (item otomatis terlacak), atau tambah manual lewat tombol di bawah.'}</div>`;
-  return groups.map((g) => row(
-    `${esc(g.name)}${g.store ? ` <span class="m">· ${esc(g.store)}</span>` : ''}`,
-    `${g.count}× tercatat · terakhir ${esc(g.last.date)}`,
-    `${fmtMoney(g.lastPrice, g.currency)}<span class="m">/${g.last.unit || 'unit'}</span>`,
-    trendTag(g.trendPct),
-    ` data-item="${encodeURIComponent(g.key)}" role="button" tabindex="0"`,
-  )).join('');
+  if (q) its = its.filter((it) => it.name.toLowerCase().includes(q) || it.norm.includes(q) || it.stores.some((s) => String(s.store).toLowerCase().includes(q)));
+  if (!its.length) return `<div class="note" style="padding:8px">${price.groups().length ? 'Tak ada yang cocok.' : 'Belum ada data harga. Scan struk di menu Catat (item otomatis terlacak), atau tambah manual lewat tombol di bawah.'}</div>`;
+  return its.map((it) => `<div class="pitem"><div class="nm">${esc(it.name)} <span class="m">· ${it.stores.length} toko</span></div>` + it.stores.map((g) => {
+    const warn = g.warn, best = it.best === g;
+    return row(
+      `${best ? '✅ ' : ''}${esc(g.store || '(tanpa toko)')}`,
+      `${g.count}× · terakhir ${esc(g.last.date)}${warn ? ` · <span class="badge w">⚠ ${esc(warn)}</span>` : ''}`,
+      `${fmtMoney(g.lastPrice, g.currency)}<span class="m">/${g.last.unit || 'unit'}</span>`,
+      trendTag(g.trendPct),
+      ` data-item="${encodeURIComponent(g.key)}" role="button" tabindex="0"`,
+    );
+  }).join('') + '</div>').join('');
 }
 
 function detailHTML(key) {
@@ -40,13 +44,14 @@ function detailHTML(key) {
   const fu = Number(first.unitPrice) || 0, lu = Number(last.unitPrice) || 0;
   const pct = fu > 0 ? Math.round(((lu - fu) / fu) * 100) : 0;
   const summary = `<div class="note">Dari <b>${fmtMoney(fu, cur)}</b> (${esc(first.date)}) → <b>${fmtMoney(lu, cur)}</b> (${esc(last.date)}) · ${trendTag(pct)} · <span class="m">ketuk baris untuk ubah</span></div>`;
-  const rows = recs.slice().reverse().map((r) => row(
+  const all = db.all('price_log');
+  const rows = recs.slice().reverse().map((r) => { const w = price.suspect(r, all); return row(
     esc(r.name),
-    `${esc(r.date)} · ${r.qty}${r.unit ? ' ' + esc(r.unit) : ''} · ${fmtMoney(Number(r.price) || 0, r.currency)}`,
+    `${esc(r.date)} · ${r.qty}${r.unit ? ' ' + esc(r.unit) : ''} · ${fmtMoney(Number(r.price) || 0, r.currency)}${w ? ` · <span class="badge w">⚠ ${esc(w)}</span>` : ''}`,
     `${fmtMoney(Number(r.unitPrice) || 0, r.currency)}<span class="m">/${r.unit || 'unit'}</span>`,
     `<button class="edit-ico" data-del="${esc(r.id)}">🗑</button>`,
     ` data-edit="${esc(r.id)}" role="button" tabindex="0"`,
-  )).join('');
+  ); }).join('');
   return card(`<button class="refresh" id="pBack">‹ kembali</button> ${esc(name)}${store ? ' · ' + esc(store) : ''} <button class="refresh" id="pAdd">+ harga</button>`, chart + summary + rows);
 }
 
@@ -64,13 +69,13 @@ function recordModal(el, S, rec, nameHint, curHint, storeHint) {
       { k: 'store', label: 'Toko (grup per toko)', type: 'text', value: r.store || storeHint || '', placeholder: 'mis. Onur Market, Carrefour' },
       { k: 'currency', label: 'Mata uang', type: 'select', options: ['TRY', 'IDR'], value: r.currency || curHint || 'TRY' }],
     onSave: (v) => {
-      const qty = Math.abs(Number(v.qty) || 0) || 1, p = Math.abs(Number(v.price) || 0);
+      const { qty, unit } = price.normUnit(Math.abs(Number(v.qty) || 0) || 1, v.unit), p = Math.abs(Number(v.price) || 0);
       if (!String(v.name).trim() || !p) throw new Error('Isi nama & harga');
       const canon = String(v.canon || '').trim();
       const norm = price.normName(canon || v.name);
       const saved = {
         id: r.id || uid('pr-'), date: v.date || todayStr(), name: String(v.name).trim(), canon, norm,
-        qty, unit: String(v.unit || '').trim(), price: p, unitPrice: Math.round((p / qty) * 100) / 100,
+        qty, unit, price: p, unitPrice: Math.round((p / qty) * 100) / 100,
         currency: v.currency || 'TRY', store: String(v.store || '').trim(), link: r.link || '',
       };
       db.put('price_log', saved);
@@ -94,7 +99,7 @@ export function render(el, S) {
   }
   el.innerHTML = card('Harga Barang — dari struk yang discan',
     `<input id="pSearch" placeholder="Cari barang… mis. Havuç" value="${esc(st.q)}" autocomplete="off">
-     <div class="note">Tiap item di struk yang kamu scan tersimpan di sini. Ketuk barang untuk lihat tren & ubah harganya.</div>
+     <div class="note">Tiap barang dikelompokkan per nama baku, lalu per toko (✅ = termurah di satuan yang sama). ⚠ = data perlu dicek. Ketuk toko untuk lihat tren & ubah harganya.</div>
      <div id="priceList">${listHTML()}</div>
      <button class="btn small ghost fab-add" id="pAddNew">+ Tambah harga manual</button>`);
   const search = $('pSearch');

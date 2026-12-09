@@ -71,10 +71,10 @@ export async function scanReceipt(dataUrl, ctx) {
             type: 'object', additionalProperties: false, required: ['name', 'canonical', 'price', 'category'],
             properties: {
               name: { type: 'string', description: 'Nama barang apa adanya di struk, mis. "Havuç", "Süt 1L".' },
-              qty: { type: 'number', description: 'Kuantitas/berat (mis. 2 atau 0.75 untuk 750g). Default 1 kalau tak jelas.' },
-              unit: { type: 'string', description: 'Satuan: kg, gr, lt, adet/pcs, dll. Kosong kalou tak ada.' },
+              qty: { type: 'number', description: 'Barang timbang (ada KG/berat di baris itu): berat dalam kg PERSIS dari baris barang itu sendiri (mis. 0.358) — jangan ambil berat baris lain. Barang satuan: jumlah barang. Multipack (6x200ml): jumlah kemasan. Default 1 kalau tak jelas.' },
+              unit: { type: 'string', description: 'Satuan: "kg" untuk barang timbang, "adet" untuk barang satuan/kemasan, "lt" untuk cairan curah. Kosong kalau tak ada.' },
               price: { type: 'number', description: 'Harga total baris itu (positif).' },
-              canonical: { type: 'string', description: 'Nama BAKU & generik barang ini dalam Bahasa Indonesia — tanpa merek, varietas, atau berat. Mis. "Apel" (dari Elma/M ELMA LEYDI), "Wortel" (Havuç), "Susu" (Süt), "Pisang" (Muz), "Bawang Merah" (Soğan), "Cokelat" (Çikolata). Dipakai mengelompokkan barang sama walau namanya beda antar toko.' },
+              canonical: { type: 'string', description: 'Nama BAKU & generik barang ini dalam Bahasa Indonesia — tanpa merek, varietas, atau berat. Mis. "Apel" (dari Elma/M ELMA LEYDI), "Wortel" (Havuç), "Susu" (Süt), "Pisang" (Muz), "Bawang Bombay" (Soğan kuru/sarı), "Bawang Merah" (Soğan mor/kırmızı), "Daun Bawang" (Taze soğan), "Selada" (Kıvırcık/Marul), "Cokelat" (Çikolata, Nestlé Damak, Ülker), "Minyak Zaitun" (Zeytinyağı, Riviera) vs "Minyak Bunga Matahari" (Ayçiçek yağı). Dipakai mengelompokkan barang sama walau namanya beda antar toko.' },
               category: { type: 'string', enum: cats, description: 'Kategori untuk BARANG INI: bahan masak/sayur/buah/daging=Food, sabun/pembersih/rumah tangga=Household, cemilan/cokelat/granola/mie instan/kopi=Wants. Dari enum.' },
             },
           },
@@ -91,7 +91,8 @@ export async function scanReceipt(dataUrl, ctx) {
     + '(canonical, mis. "Apel" dari "M ELMA LEYDI KG"), qty/berat, satuan, harga baris, DAN category per barang '
     + '(bahan masak/sayur/buah/daging=Needs-Food, sabun/pembersih=Needs-Household, cemilan/cokelat/granola/mie instan/kopi=Wants). '
     + 'canonical dipakai mengelompokkan barang sama lintas toko — pakai nama paling generik tanpa merek/varietas. '
-    + 'WAJIB isi canonical DAN category untuk SETIAP item (jangan dikosongkan). '
+    + 'WAJIB isi canonical DAN category untuk SETIAP item (jangan dikosongkan). Tiap baris struk = tepat 1 item, jangan diulang. '
+    + 'Barang timbang: qty = berat kg dari baris itu sendiri, unit "kg", price = harga baris. '
     + 'Kosongkan array items hanya kalau struk benar-benar tidak merinci barang.';
 
   const model = aiModel();

@@ -184,6 +184,8 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--brand); pa
 .scanrow .note { margin: 0; flex: 1 1 160px; }
 .btn.busy { opacity: 0.55; pointer-events: none; }
 .splitsum { background: var(--card-2, rgba(255,255,255,.03)); border-radius: 10px; padding: 4px 10px; margin: 6px 0; }
+.pitem { margin-bottom: 10px; } .pitem > .nm { font-weight: 700; margin: 8px 0 2px; }
+.spx { display: flex; gap: 6px; align-items: center; margin: -2px 0 6px; font-size: 12px; } .spx input { padding: 3px 6px; font-size: 12px; min-width: 0; } .spx .c { flex: 1 1 40%; } .spx .q { width: 64px; } .spx .u { width: 56px; }
 .splititems { max-height: 42vh; overflow-y: auto; margin-top: 4px; }
 .splititem { display: flex; align-items: center; gap: 8px; }
 .splititem > span:first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
