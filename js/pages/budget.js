@@ -64,7 +64,7 @@ export function render(el, S) {
   bind('moDepB', () => monthlyDeposit(st.cycle));
   bind('simBtn', () => simulator(c));
   bind('classify', () => classify(c));
-  if ($('tlTotal')) bindTlPlan(c, el, S);
+  if ($('tlIdr')) bindTlPlan(c, el, S);
   if ($('tcIdr')) bindTlCalibrate(c, el, S);
   bind('saveInit', () => saveInit(c));
   bind('copyNext', () => { const n = addMonths(c, 1); const k = M.copyBudget(c, n, { overwrite: M.budgetLines(n).length > 0 && confirm('Timpa budget ' + cycleLabel(n, true) + '?') }); toast(k ? k + ' baris disalin ke ' + cycleLabel(n, true) + ' ✓' : 'Siklus berikutnya sudah punya budget'); });
@@ -160,24 +160,44 @@ function allLeaves(c) {
 function editLine(id, panel, grp) {
   const c = st.cycle;
   const l = id ? db.get('budget', id) : { id: uid('b-'), cycle: c, panel, grp: grp || '', label: '', idr: 0, tl: 0, paid: 0, timing: '', payfrom: '', order: M.panelLines(c, panel).length };
-  const prevRate = M.rateFor(addMonths(c, -1)) || M.rateFor(c);
+  const prevRate = M.rateFor(c) || M.rateFor(addMonths(c, -1)); // kurs siklus ini, atau bulan terakhir terdekat
   const groups = [...new Set(M.panelLines(c, l.panel).map((x) => x.grp).filter(Boolean))];
+  const isAk = M.isTlLine(l); // flag akbank; data lama: tl>0 dianggap pos TL
+  // perlihatkan/sembunyikan baris TL & kurs mengikuti toggle "Top up ke AKBANK"
+  const tlRow = (api, show) => ['tl', 'rate'].forEach((k) => {
+    const inp = api.el(k); if (!inp) return;
+    [document.querySelector(`label[for="mf_${k}"]`), inp, (inp.nextElementSibling && inp.nextElementSibling.classList.contains('note')) ? inp.nextElementSibling : null]
+      .forEach((n) => n && (n.style.display = show ? '' : 'none'));
+  });
   openModal({ title: id ? l.label : 'Baris budget baru', sub: `${l.panel} · ${cycleLabel(c, true)}`,
     fields: [
       { k: 'label', label: 'Nama', type: 'text', value: l.label },
       { k: 'grp', label: 'Grup (opsional)', type: 'combo', value: l.grp, options: groups, placeholder: 'pilih grup atau ketik baru', note: groups.length ? 'Pilih dari daftar, atau ketik nama grup baru.' : 'Ketik nama grup (mis. Food).' },
-      { k: 'tl', label: 'Jumlah TL (kosongkan kalau IDR)', type: 'number', value: l.tl || '', onchange: (v, api) => { const t = parseAmount(v), r = parseAmount(api.el('rate').value); if (t) api.set('idr', Math.round(t * r)); } },
-      { k: 'rate', label: 'Kurs TL→IDR', type: 'number', value: prevRate, note: 'Default kurs siklus lalu, seperti rumus =kurs×TL di sheet' },
-      { k: 'idr', label: 'Jumlah IDR', type: 'number', value: l.idr || '' },
+      { k: 'akbank', label: 'Top up ke AKBANK (dibayar pakai TL)', type: 'check', value: isAk,
+        init: (api) => tlRow(api, isAk),
+        onchange: (on, api) => {
+          tlRow(api, on);
+          if (on) { const r = parseAmount(api.el('rate').value) || prevRate; const idr = parseAmount(api.el('idr').value); const t = parseAmount(api.el('tl').value); if (idr && !t && r) api.set('tl', Math.round(idr / r * 100) / 100); else if (t && r) api.set('idr', Math.round(t * r)); }
+          else api.set('tl', '');
+        } },
+      { k: 'idr', label: 'Jumlah IDR (patokan budget)', type: 'number', value: l.idr || '',
+        onchange: (v, api) => { if (!api.el('akbank').checked) return; const r = parseAmount(api.el('rate').value) || prevRate; const idr = parseAmount(v); if (idr && r) api.set('tl', Math.round(idr / r * 100) / 100); } },
+      { k: 'tl', label: 'Jumlah TL (₺) — otomatis dari IDR', type: 'number', value: l.tl || '',
+        onchange: (v, api) => { const r = parseAmount(api.el('rate').value) || prevRate; const t = parseAmount(v); if (t && r) api.set('idr', Math.round(t * r)); } },
+      { k: 'rate', label: 'Kurs ₺1 → IDR', type: 'number', value: prevRate, note: 'Default kurs siklus terdekat. Patokannya IDR — kalibrasi top-up nanti geser TL-nya, bukan IDR.',
+        onchange: (v, api) => { const r = parseAmount(v); const t = parseAmount(api.el('tl').value), idr = parseAmount(api.el('idr').value); if (r) { if (t) api.set('idr', Math.round(t * r)); else if (idr) api.set('tl', Math.round(idr / r * 100) / 100); } } },
       { k: 'timing', label: 'Dibayar dari gaji', type: 'select', options: [['', '—'], ['mid', 'Mid (tgl 15)'], ['end', 'End (akhir bulan)']], value: l.timing },
       { k: 'payfrom', label: 'Dibayar dari rekening', type: 'select', options: [['', '—'], ['Mandiri', 'Mandiri'], ['Bank Jago', 'Bank Jago'], ['AKBANK', 'AKBANK (TL)']], value: l.payfrom },
       { k: 'spread', label: 'Terapkan jumlah ini juga ke semua siklus berikutnya yang sudah ada', type: 'check', value: false }],
     onSave: (v) => {
       if (!v.label) throw new Error('Isi nama');
-      const idr = v.tl ? Math.round(v.tl * (v.rate || prevRate)) : Number(v.idr) || 0;
-      db.put('budget', { ...l, label: v.label, grp: v.grp, tl: Number(v.tl) || 0, idr, timing: v.timing, payfrom: v.payfrom });
-      if (v.spread) db.where('budget', (x) => x.cycle > c && x.panel === l.panel && x.label === l.label).forEach((x) => db.put('budget', { ...x, idr, tl: Number(v.tl) || 0 }));
-      toast('Tersimpan ✓ ' + fmtIDR(idr));
+      const ak = !!v.akbank;
+      const r = Number(v.rate) || prevRate;
+      const idr = ak ? (Number(v.idr) || Math.round((Number(v.tl) || 0) * r)) : (Number(v.idr) || 0);
+      const tl = ak ? (Number(v.tl) || (r ? Math.round(idr / r * 100) / 100 : 0)) : 0;
+      db.put('budget', { ...l, label: v.label, grp: v.grp, tl, idr, timing: v.timing, payfrom: v.payfrom, akbank: ak ? 1 : 0 });
+      if (v.spread) db.where('budget', (x) => x.cycle > c && x.panel === l.panel && x.label === l.label).forEach((x) => db.put('budget', { ...x, idr, tl, akbank: ak ? 1 : 0 }));
+      toast('Tersimpan ✓ ' + fmtIDR(idr) + (ak ? ' · ₺' + tl : ''));
     },
     onDelete: id ? () => { db.del('budget', id); toast('Dihapus ✓'); } : null });
 }
@@ -356,92 +376,59 @@ function classify(c) {
     $('overlay').classList.remove('show'); toast('Tersimpan ✓');
   };
 }
-function tlLeaves(c) { return M.budgetLines(c).filter((l) => Number(l.tl) > 0); }
+// Pos TL = baris "Top up ke AKBANK" (flag akbank; data lama: tl>0). IDR = patokan, TL = IDR ÷ kurs.
+function tlLeaves(c) { return M.budgetLines(c).filter(M.isTlLine); }
 function tlPlan(c) {
   const leaves = tlLeaves(c);
-  const budgetTL = sum(leaves, (l) => l.tl);
-  if (budgetTL <= 0) return '';
+  if (!leaves.length) return '';
+  const sumIDR = sum(leaves, (l) => Number(l.idr) || 0);
+  const sumTL = Math.round(sum(leaves, (l) => Number(l.tl) || 0) * 100) / 100;
   const rate = M.rateFor(c) || M.rateFor(addMonths(c, -1));
-  const defIdr = Math.ceil(budgetTL * rate / 100000) * 100000; // default transfer: budget TL × kurs, dibulatkan 100rb
-  // kurs yang "terkandung" di pos TL sekarang (rupiah ÷ TL, tanpa baris buffer) — kalau beda dari kurs siklus, pos TL belum disinkron
-  const sumIdrLines = sum(leaves.filter((l) => l.label !== M.TL_BUFFER_LABEL), (l) => Number(l.idr) || 0);
-  const impliedRate = budgetTL > 0 ? sumIdrLines / budgetTL : 0;
-  const drift = rate && impliedRate && Math.abs(impliedRate - rate) >= 0.3;
-  // editable: ganti Total TL atau jumlah transfer → kurs efektif (= transfer ÷ TL) ikut menyesuaikan live
-  return card('Rencana top-up TL', `<div class="flex2">
-      <div><label>Total TL (₺)</label><input id="tlTotal" inputmode="decimal" value="${budgetTL}"></div>
-      <div><label>Transfer ke AKBANK (Rp)</label><input id="tlIdr" inputmode="decimal" value="${defIdr}"></div></div>
-    <div class="btotal"><span>Kurs efektif</span><span id="tlEff"></span></div>
-    <div id="tlOut"></div>
-    <div class="note">Budget TL siklus ini <b>${fmtTL(budgetTL)}</b> (kurs siklus ₺1 = Rp ${rate ? rate.toLocaleString('id-ID') : '–'}). Ubah Total TL atau jumlah transfer — kurs efektif menyesuaikan. <b>Pakai kurs</b> menilai ulang semua pos TL di budget dengan kurs baru, tapi <b>total rupiah siklus dijaga tetap</b> — selisihnya masuk ke baris <b>${esc(M.TL_BUFFER_LABEL)}</b> di Needs › ${esc(M.TL_BUFFER_GROUP)} (minus = lebih mahal dari perkiraan awal, plus = lebih hemat).</div>
-    ${drift ? `<div class="note warn" style="border-left:3px solid var(--neg,#e5534b);padding-left:8px"><b>Pos TL belum sinkron ke kurs siklus.</b> Sekarang pos TL rata-rata pakai ₺1 = Rp ${impliedRate.toFixed(2)}, padahal kurs siklus (dari Catat) ₺1 = Rp ${rate.toLocaleString('id-ID')}. Ketuk untuk menilai ulang semua pos TL ke kurs siklus (total siklus tetap dijaga lewat ${esc(M.TL_BUFFER_LABEL)}).</div>
-    <button class="btn" id="tlSyncSiklus">Samakan pos TL ke kurs siklus (₺1 = Rp ${rate.toLocaleString('id-ID')})</button>` : ''}
-    <button class="btn ghost" id="tlApplyRate">Pakai kurs efektif (dari transfer) untuk ${cycleLabel(c, true)}</button>`);
+  return card('Top up TL ke AKBANK', `
+    <div class="btotal"><span>Total pos TL</span><span><b>${fmtTL(sumTL)}</b></span></div>
+    <div class="btotal"><span>Total rupiah (patokan budget)</span><span><b>${fmtIDR(sumIDR)}</b></span></div>
+    <div class="note">Kurs siklus ₺1 = Rp ${rate ? rate.toLocaleString('id-ID') : '–'} · TL tiap pos = IDR ÷ kurs. <b>Rupiah inilah yang di-top-up ke AKBANK</b>. Kalau kurs riil beda saat top-up, <b>jumlah TL tiap pos yang menyesuaikan — rupiahnya tetap</b>, jadi total budget tidak membengkak (kalibrasi di bawah).</div>
+    <div class="flex2"><div><label>Rupiah mau di-top-up (Rp)</label><input id="tlIdr" inputmode="decimal" value="${sumIDR}"></div></div>
+    <div id="tlOut"></div>`);
 }
 function bindTlPlan(c, el, S) {
   const f = db.setting('flip', { fixed: 68000, pct: 1.5 });
   const rate = M.rateFor(c) || M.rateFor(addMonths(c, -1));
-  const eff = () => { const tl = parseAmount($('tlTotal').value); return tl > 0 ? parseAmount($('tlIdr').value) / tl : 0; };
   const upd = () => {
-    const tl = parseAmount($('tlTotal').value), idr = parseAmount($('tlIdr').value), e = eff();
+    const idr = parseAmount($('tlIdr').value);
     const flip = (idr - f.fixed) / (1 + f.pct / 100);
-    $('tlEff').innerHTML = e ? `<b>₺1 = Rp ${Math.round(e).toLocaleString('id-ID')}</b>` : '–';
     $('tlOut').innerHTML = row('Input di Flip', `(${fmtIDR(idr)} − ${fmtIDR(f.fixed)}) ÷ ${1 + f.pct / 100}`, '<b>' + fmtIDR(flip > 0 ? flip : 0) + '</b>')
-      + row('Nilai pos TL (' + fmtTL(tl) + ')', 'dengan kurs efektif', fmtIDR(Math.round(tl * e)))
-      + (rate ? row('vs kurs siklus ₺1 = Rp ' + rate.toLocaleString('id-ID'), '', `<span class="${e > rate ? 'neg' : e && e < rate ? 'pos' : ''}">${e ? (e > rate ? 'lebih mahal' : e < rate ? 'lebih murah' : 'sama') + ' ' + fmtIDR(Math.abs(Math.round(tl * (e - rate)))) : '—'}</span>`) : '');
+      + (rate ? row('Perkiraan TL didapat', 'pada kurs siklus ₺1 = Rp ' + rate.toLocaleString('id-ID'), '<b>' + fmtTL(Math.round(idr / rate * 100) / 100) + '</b>') : '');
   };
-  ['tlTotal', 'tlIdr'].forEach((id) => $(id) && $(id).addEventListener('input', upd));
+  $('tlIdr') && $('tlIdr').addEventListener('input', upd);
   upd();
-  const btn = $('tlApplyRate');
-  if (btn) btn.onclick = () => {
-    const e = Math.round(eff());
-    if (!e) return toast('Isi Total TL & jumlah transfer');
-    const r = M.applyTLRate(c, e);
-    const msg = 'Kurs → ₺1 = Rp ' + e.toLocaleString('id-ID') + (r.delta ? ' · Buffer ' + fmtIDR(r.buffer) + ' (total dijaga tetap)' : '') + ' ✓';
-    toast(msg); render(el, S);
-  };
-  // samakan pos TL ke kurs siklus (dari Catat), tanpa mengubah angka transfer
-  const sync = $('tlSyncSiklus');
-  if (sync) sync.onclick = () => {
-    if (!rate) return toast('Kurs siklus belum diisi — set di Catat dulu');
-    const r = M.applyTLRate(c, rate);
-    toast('Pos TL disamakan ke ₺1 = Rp ' + rate.toLocaleString('id-ID') + (r.delta ? ' · Buffer ' + fmtIDR(r.buffer) : '') + ' ✓');
-    render(el, S);
-  };
 }
-// Kalibrasi top-up TL: rate siklus menyesuaikan jumlah TL yang benar-benar di-top-up (IDR ÷ TL),
-// selisih dengan total pos TL di budget masuk baris "Backup TL" di Needs › Others.
-function tlCalibLeaves(c) { return tlLeaves(c).filter((l) => l.label !== M.TL_BUFFER_LABEL && l.label !== M.TL_BACKUP_LABEL); }
+// Kalibrasi top-up TL (IDR-anchored): kurs siklus = rupiah di-top-up ÷ TL diterima. Tiap pos TL
+// mempertahankan rupiahnya, jumlah TL-nya dihitung ulang = IDR ÷ kurs. Total rupiah budget tidak berubah.
 function tlCalibrate(c) {
-  const leaves = tlCalibLeaves(c);
-  const budgetTL = sum(leaves, (l) => l.tl);
-  if (budgetTL <= 0) return '';
+  const leaves = tlLeaves(c);
+  if (!leaves.length) return '';
+  const sumIDR = sum(leaves, (l) => Number(l.idr) || 0);
   const saved = M.tlTopup(c) || {};
   const rate = M.rateFor(c) || M.rateFor(addMonths(c, -1));
-  const idr0 = Math.round(Number(saved.idr) || Math.ceil(budgetTL * rate / 100000) * 100000);
-  const tl0 = Number(saved.tl) || Math.round(budgetTL);
-  const bk = M.budgetLines(c).find((l) => l.label === M.TL_BACKUP_LABEL);
-  return card('Kalibrasi top-up TL', `<div class="note">Isi rupiah & TL yang <b>benar-benar kamu top-up</b> bulan ini (mis. rencana awal ₺ ≠ total pos TL di budget). Kurs siklus di-set = <b>rupiah ÷ TL</b> (rate menyesuaikan top-up), semua pos TL dinilai ulang pakai kurs itu, dan selisihnya masuk baris <b>${esc(M.TL_BACKUP_LABEL)}</b> di Needs › ${esc(M.TL_BUFFER_GROUP)} — jadi seluruh rupiah top-up tetap kehitung di total budget. (Menggantikan ${esc(M.TL_BUFFER_LABEL)} kalau ada.)</div>
+  const idr0 = Math.round(Number(saved.idr) || sumIDR);
+  const tl0 = Number(saved.tl) || (rate ? Math.round(sumIDR / rate * 100) / 100 : 0);
+  return card('Kalibrasi top-up TL', `<div class="note">Isi <b>rupiah yang benar-benar di-top-up</b> ke AKBANK (via Flip) & <b>TL yang diterima</b>. Kurs siklus di-set = rupiah ÷ TL, lalu <b>tiap pos TL dihitung ulang jumlah TL-nya — IDR-nya tetap</b>. Total rupiah budget tidak berubah; cuma proporsi TL-nya yang akurat.</div>
     <div class="flex2">
       <div><label>Rupiah di-top-up (Rp)</label><input id="tcIdr" inputmode="decimal" value="${idr0}"></div>
       <div><label>TL diterima (₺)</label><input id="tcTl" inputmode="decimal" value="${tl0}"></div></div>
     <div class="btotal"><span>Kurs hasil</span><span id="tcRate"></span></div>
     <div id="tcOut"></div>
-    ${bk ? `<div class="note">Backup TL sekarang: <b>${fmtIDR(Number(bk.idr))}</b> (Needs › ${esc(M.TL_BUFFER_GROUP)}).</div>` : ''}
-    <button class="btn" id="tcApply">Kalibrasi — set kurs & backup TL untuk ${cycleLabel(c, true)}</button>`);
+    <button class="btn" id="tcApply">Kalibrasi — set kurs & hitung ulang TL untuk ${cycleLabel(c, true)}</button>`);
 }
 function bindTlCalibrate(c, el, S) {
-  const budgetTL = sum(tlCalibLeaves(c), (l) => l.tl);
+  const sumIDR = sum(tlLeaves(c), (l) => Number(l.idr) || 0);
   const upd = () => {
     const idr = parseAmount($('tcIdr').value), tl = parseAmount($('tcTl').value);
     const r = tl > 0 ? idr / tl : 0;
-    const newSum = Math.round(budgetTL * r);
-    const backup = Math.round(idr - newSum);
-    const bkShown = Math.abs(backup) < 1000 ? 0 : backup;
     $('tcRate').innerHTML = r ? `<b>₺1 = Rp ${(Math.round(r * 100) / 100).toLocaleString('id-ID')}</b>` : '–';
-    $('tcOut').innerHTML = row('Nilai pos TL (' + fmtTL(budgetTL) + ')', 'dengan kurs hasil', fmtIDR(newSum))
-      + row(esc(M.TL_BACKUP_LABEL) + ' → Needs › ' + M.TL_BUFFER_GROUP, bkShown > 0 ? 'sisa top-up belum masuk pos' : bkShown < 0 ? 'top-up kurang dari pos TL' : '—', `<span class="${bkShown ? (bkShown < 0 ? 'neg' : 'pos') : ''}">${fmtIDR(bkShown)}</span>`)
-      + row('Total top-up masuk budget', '', '<b>' + fmtIDR(newSum + bkShown) + '</b>');
+    $('tcOut').innerHTML = row('Total rupiah pos TL', 'tetap (patokan budget)', '<b>' + fmtIDR(sumIDR) + '</b>')
+      + (r ? row('Total TL pos setelah kalibrasi', 'IDR ÷ kurs hasil', '<b>' + fmtTL(Math.round(sumIDR / r * 100) / 100) + '</b>') : '');
   };
   ['tcIdr', 'tcTl'].forEach((id) => $(id) && $(id).addEventListener('input', upd));
   upd();
@@ -450,7 +437,7 @@ function bindTlCalibrate(c, el, S) {
     const idr = parseAmount($('tcIdr').value), tl = parseAmount($('tcTl').value);
     try {
       const r = M.calibrateTL(c, idr, tl);
-      toast('Kalibrasi ✓ Kurs ₺1 = Rp ' + (Math.round(r.rate * 100) / 100).toLocaleString('id-ID') + (r.backup ? ' · ' + M.TL_BACKUP_LABEL + ' ' + fmtIDR(r.backup) : ''));
+      toast('Kalibrasi ✓ Kurs ₺1 = Rp ' + (Math.round(r.rate * 100) / 100).toLocaleString('id-ID') + ' · pos TL total ' + fmtTL(r.sumTL));
       render(el, S);
     } catch (e) { toast(e.message || 'Gagal kalibrasi', 3000); }
   };

@@ -10,7 +10,7 @@ export const SCHEMA = {
   transactions: ['id', 'date', 'desc', 'category', 'amount', 'account', 'to', 'note', 'cycle', 'link', 'idr'],
   rates: ['id', 'cycle', 'rate'],
   balances: ['id', 'cycle', 'account', 'initial'],
-  budget: ['id', 'cycle', 'panel', 'grp', 'label', 'idr', 'tl', 'paid', 'timing', 'payfrom', 'order'],
+  budget: ['id', 'cycle', 'panel', 'grp', 'label', 'idr', 'tl', 'paid', 'timing', 'payfrom', 'order', 'akbank'],
   income: ['id', 'cycle', 'leg', 'label', 'amount', 'source'],
   payroll: ['id', 'cycle', 'workDays', 'unpaid', 'absent', 'outDays', 'usdRate', 'overtime', 'mid', 'end', 'actualMid', 'actualEnd', 'thr'],
   pockets: ['id', 'name', 'order', 'goal', 'monthly', 'calOri', 'calJmo', 'calLiquid', 'calDate', 'tuitionTL', 'tuitionRate', 'active'],
