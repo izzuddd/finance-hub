@@ -73,7 +73,8 @@ export async function scanReceipt(dataUrl, ctx) {
               name: { type: 'string', description: 'Nama barang apa adanya di struk, mis. "Havuç", "Süt 1L".' },
               qty: { type: 'number', description: 'Barang timbang (ada KG/berat di baris itu): berat dalam kg PERSIS dari baris barang itu sendiri (mis. 0.358) — jangan ambil berat baris lain. Barang satuan: jumlah barang. Multipack (6x200ml): jumlah kemasan. Default 1 kalau tak jelas.' },
               unit: { type: 'string', description: 'Satuan: "kg" untuk barang timbang, "adet" untuk barang satuan/kemasan, "lt" untuk cairan curah. Kosong kalau tak ada.' },
-              price: { type: 'number', description: 'Harga total baris itu (positif).' },
+              price: { type: 'number', description: 'Harga total baris itu (positif) = angka di kolom kanan baris nama barang.' },
+              unitPrice: { type: 'number', description: 'Harga per satuan dari baris pengali ("2 X 75,00" → 75; "0,420 kg X 35,90" → 35.9). Kosongkan kalau tak ada baris pengali.' },
               canonical: { type: 'string', description: 'Nama BAKU & generik barang ini dalam Bahasa Indonesia — tanpa merek, varietas, atau berat. Mis. "Apel" (dari Elma/M ELMA LEYDI), "Wortel" (Havuç), "Susu" (Süt), "Pisang" (Muz), "Bawang Bombay" (Soğan kuru/sarı), "Bawang Merah" (Soğan mor/kırmızı), "Daun Bawang" (Taze soğan), "Selada" (Kıvırcık/Marul), "Cokelat" (Çikolata, Nestlé Damak, Ülker), "Minyak Zaitun" (Zeytinyağı, Riviera) vs "Minyak Bunga Matahari" (Ayçiçek yağı). Dipakai mengelompokkan barang sama walau namanya beda antar toko.' },
               category: { type: 'string', enum: cats, description: 'Kategori untuk BARANG INI: bahan masak/sayur/buah/daging=Food, sabun/pembersih/rumah tangga=Household, cemilan/cokelat/granola/mie instan/kopi=Wants. Dari enum.' },
             },
@@ -93,6 +94,9 @@ export async function scanReceipt(dataUrl, ctx) {
     + 'canonical dipakai mengelompokkan barang sama lintas toko — pakai nama paling generik tanpa merek/varietas. '
     + 'WAJIB isi canonical DAN category untuk SETIAP item (jangan dikosongkan). Tiap baris struk = tepat 1 item, jangan diulang. '
     + 'Barang timbang: qty = berat kg dari baris itu sendiri, unit "kg", price = harga baris. '
+    + 'PENTING (A101, BİM, Şok, Migros): baris pengali seperti "2 X 75,00" atau "0,420 kg X 35,90" dicetak DI ATAS nama barangnya — '
+    + 'pasangkan dengan barang DI BAWAHNYA, bukan barang di atasnya. Barang tanpa baris pengali di atasnya = qty 1. '
+    + 'Cek tiap item: qty × unitPrice = price; dan jumlah semua price = total struk (TOPLAM). Kalau tidak cocok, baca ulang pasangannya. '
     + 'Kosongkan array items hanya kalau struk benar-benar tidak merinci barang.';
 
   const model = aiModel();

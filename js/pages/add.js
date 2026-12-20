@@ -130,25 +130,36 @@ function openSplitReview(el, S, r) {
       <div class="flex2"><div><label>Tanggal</label><input id="spDate" type="date" value="${date}"></div>
         <div><label>Akun</label><select id="spAcct">${M.accountNames().map((a) => `<option${a === acct ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select></div></div>
       <div class="splitsum" id="spSum">${sumHTML()}</div>
+      <div class="note warn" id="spChk" style="display:none"></div>
       <label>Barang (${items.length})</label>
-      <div class="splititems">${items.map((it, i) => `<div class="s sub splititem"><span>${esc(it.name)} <span class="m">${fmt(Number(it.price) || 0)}</span></span>
+      <div class="splititems">${items.map((it, i) => `<div class="s sub splititem"><span>${esc(it.name)}${it.unitPrice ? ` <span class="m">${it.qty} × ${it.unitPrice}</span>` : ''}</span>
         <select data-ic="${i}">${cats.map((c) => `<option${c === it.category ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
         <div class="spx"><input class="c" data-ix="${i}" data-f="canonical" value="${esc(it.canonical || '')}" placeholder="nama baku">
-        <input class="q" data-ix="${i}" data-f="qty" type="number" step="any" value="${it.qty ?? 1}"><input class="u" data-ix="${i}" data-f="unit" value="${esc(it.unit || '')}" placeholder="kg/adet">
+        <input class="p" data-ix="${i}" data-f="price" type="number" step="any" value="${Number(it.price) || 0}" title="harga baris"><input class="q" data-ix="${i}" data-f="qty" type="number" step="any" value="${it.qty ?? 1}"><input class="u" data-ix="${i}" data-f="unit" value="${esc(it.unit || '')}" placeholder="kg/adet">
         <span class="m" id="spw${i}"></span></div>`).join('')}</div>
-      <div class="note">Cek nama baku, berat/jumlah & satuan — itu yang dipakai membandingkan harga antar toko. ⚠ = kemungkinan salah baca.</div>
+      <div class="note">Per barang: nama baku · harga baris · jumlah/berat · satuan. Dipakai untuk kategori & membandingkan harga antar toko. ⚠ = kemungkinan salah baca.</div>
     </div>
     <div class="mbtns"><button class="btn ghost" id="spCancel">Batal</button><button class="btn" id="spSave"></button></div>`;
-  const refresh = () => { $('spSum').innerHTML = sumHTML(); $('spSave').textContent = 'Simpan ' + splitGroups(items, total).length + ' transaksi'; };
+  // item prices should add up to the receipt total; a gap usually means a misread/shifted line
+  const check = () => { const s = items.reduce((a, i) => a + (Number(i.price) || 0), 0), gap = Math.round((total - s) * 100) / 100, c = $('spChk');
+    c.style.display = Math.abs(gap) > 0.5 ? '' : 'none';
+    c.innerHTML = `⚠ Jumlah harga barang ${fmt(s)} ≠ total struk ${fmt(total)} (selisih ${fmt(gap)}). Cek harga per barang — mungkin baris "2 X …" terpasang ke barang yang salah.`; };
+  const refresh = () => { $('spSum').innerHTML = sumHTML(); $('spSave').textContent = 'Simpan ' + splitGroups(items, total).length + ' transaksi'; check(); };
   $('spDate').onchange = () => { date = $('spDate').value || date; };
   $('spAcct').onchange = () => { acct = $('spAcct').value; };
   m.querySelectorAll('[data-ic]').forEach((sel) => sel.addEventListener('change', () => { items[+sel.dataset.ic].category = sel.value; refresh(); }));
   // per-item unit price + sanity check against earlier records of the same item
   const peek = (i) => { const it = items[i], { qty, unit } = price.normUnit(Math.abs(Number(it.qty) || 0) || 1, it.unit);
-    const up = Math.round(((Number(it.price) || 0) / qty) * 100) / 100, w = price.suspect({ name: it.name, norm: price.normName(it.canonical || it.name), unit, unitPrice: up });
+    const up = Math.round(((Number(it.price) || 0) / qty) * 100) / 100;
+    const q0 = Math.abs(Number(it.qty) || 0) || 1, u0 = Number(it.unitPrice) || 0; // qty × printed unit price must equal the line
+    const w = u0 && Math.abs(q0 * u0 - (Number(it.price) || 0)) > 0.05 ? `qty × ${u0} ≠ harga baris`
+      : price.suspect({ name: it.name, norm: price.normName(it.canonical || it.name), unit, unitPrice: up });
     $('spw' + i).innerHTML = `${fmt(up)}/${unit || 'unit'}${w ? ` <span class="badge w">⚠ ${esc(w)}</span>` : ''}`; };
   items.forEach((_, i) => peek(i));
-  m.querySelectorAll('[data-ix]').forEach((n) => n.addEventListener('input', () => { items[+n.dataset.ix][n.dataset.f] = n.value; peek(+n.dataset.ix); }));
+  m.querySelectorAll('[data-ix]').forEach((n) => n.addEventListener('input', () => {
+    const i = +n.dataset.ix; items[i][n.dataset.f] = n.dataset.f === 'price' ? Math.abs(parseFloat(n.value) || 0) : n.value;
+    if (n.dataset.f !== 'canonical') items[i].unitPrice = 0; // edited by hand: drop the AI's qty×price check
+    peek(i); if (n.dataset.f === 'price') refresh(); }));
   $('spCancel').onclick = closeModal;
   $('spSave').onclick = () => {
     const groups = splitGroups(items, total).filter((g) => g.amount > 0 && g.category);
