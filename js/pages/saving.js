@@ -186,10 +186,15 @@ function editLog(id) {
   const l = id ? db.get('saving_log', id) : { id: uid('sl-'), date: todayStr(), desc: '', amount: 0, onBudget: 1, pocket: M.pocketsList()[0]?.name || '', talanganTo: '', note: '', talangan: '' };
   const pockets = M.pocketsList().map((p) => p.name);
   const open = M.talanganOpen();
+  // pick talangan + mode → fill desc/amount/pocket: monthly share, or the whole remaining balance
+  const fillTal = (a) => { const v = a.read(), t = open.find((x) => x.id === v.tal); if (!t) return; const all = v.mode === 'lunas';
+    a.set('desc', (all ? 'Lunasi ' : 'Nabung ') + t.item); a.set('amount', Math.round(all ? t.sisa : t.perMonth)); a.set('pocket', t.usage); a.set('pay', true); };
   openModal({ title: id ? 'Ubah log tabungan' : 'Setoran / penarikan tabungan', sub: 'Setoran bulanan = positif. Penarikan / pembayaran = negatif.',
     fields: [
-      ...(id ? [] : [{ k: 'tal', label: 'Cicilan talangan (opsional — isi otomatis)', type: 'select', allowEmpty: true, options: open.map((t) => [t.id, t.item + ' · ' + fmtIDR(t.perMonth) + '/bln']), value: '',
-        onchange: (v, a) => { const t = open.find((x) => x.id === v); if (!t) return; a.set('desc', 'Nabung ' + t.item); a.set('amount', Math.round(t.perMonth)); a.set('pocket', t.usage); a.set('pay', true); } }]),
+      ...(id ? [] : [{ k: 'tal', label: 'Cicilan talangan (opsional — isi otomatis)', type: 'select', allowEmpty: true,
+        options: open.map((t) => [t.id, `${t.item} · ${fmtIDR(t.perMonth)}/bln · sisa ${fmtIDR(t.sisa)}`]), value: '', onchange: (v, a) => fillTal(a) },
+      { k: 'mode', label: 'Cara bayar talangan', type: 'select', value: 'cicil', onchange: (v, a) => fillTal(a),
+        options: [['cicil', 'Cicilan biasa (sisa ÷ sisa bulan)'], ['lunas', 'Lunasi semua sisa']] }]),
       { k: 'date', label: 'Tanggal', type: 'date', value: l.date },
       { k: 'desc', label: 'Keterangan', type: 'text', value: l.desc },
       { k: 'amount', label: 'Jumlah (IDR, negatif = keluar)', type: 'money', value: l.amount || '' },
@@ -207,6 +212,8 @@ function editLog(id) {
         const c = cycleOf(v.date), pid = v.tal + '|' + c;
         const ex = db.get('talangan_pay', pid);
         db.put('talangan_pay', { id: pid, talangan: v.tal, cycle: c, amount: (ex ? Number(ex.amount) : 0) + Math.abs(Number(v.amount)) });
+        const t = open.find((x) => x.id === v.tal); // paid off in full → close it
+        if (t && Math.abs(Number(v.amount)) >= t.sisa - 0.5) { db.put('talangan', { ...db.get('talangan', v.tal), done: 1 }); toast('Talangan ' + t.item + ' lunas ✓'); return; }
       }
       toast('Tersimpan ✓');
     },
