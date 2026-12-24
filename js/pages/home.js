@@ -23,7 +23,7 @@ const ICON = {
 };
 
 const FEATURES = [
-  ['saving', 'Tabungan', 'wallet'], ['kredit', 'Kredit', 'card'], ['budget', 'Budget', 'receipt'], ['insight', 'Insight', 'chart'],
+  ['saving', 'Tabungan', 'wallet'], ['kredit', 'Kredit', 'card'], ['budget', 'Budget', 'receipt'],
   ['plan', 'Rencana', 'map'], ['trip', 'Trip', 'plane'], ['add', 'Catat', 'plus'], ['harga', 'Harga Barang', 'tag'],
 ];
 

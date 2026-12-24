@@ -55,11 +55,6 @@ export function render(el, S) {
     row('Pinjaman / piutang', 'dari daftar Pinjaman', `<span class="${moneyCls(I.loans.outstanding)}">${fmtIDR(I.loans.outstanding)}</span>`);
   if (td) ob += row(esc(trip.name), 'budget vs rencana', fmtIDR(td.planned) + ' / ' + fmtIDR(trip.budget), `<span class="${moneyCls(td.available)}">${td.available >= 0 ? 'masih cukup' : 'lebih ' + fmtIDR(-td.available)}</span>`);
   const sc = db.all('scenarios').find((x) => Number(x.active) !== 0);
-  let F = null;
-  if (sc) {
-    F = M.forecast(sc.id);
-    if (F.project) ob += row('Rencana: ' + esc(F.project.project.name), esc(sc.name), `<span class="neg">pinjam ${fmtIDR(F.loanTotal)}</span>`, F.stage2Done ? 'semua lunas ±' + cycleLabel(F.stage2Done, true) : 'lanjutan belum lunas');
-  }
   h += card('Kewajiban & rencana', ob);
 
   // reading
@@ -69,7 +64,6 @@ export function render(el, S) {
   p.push(`Needs terpakai <b>${needsPct}%</b> dari budget dan Wants <b>${wantsPct}%</b>${needsPct > 100 || wantsPct > 100 ? ' — komponen di atas 100% itulah tempat budget bocor.' : ' — keduanya masih di dalam budget.'}`);
   p.push(`Dana darurat likuid <b>${fmtIDR(efLiquid)}</b> (tanpa JMO) cukup untuk sekitar <b>${runway.toFixed(1)} bulan</b> Needs.`);
   if (I.talanganOutstanding > 0) p.push(`Talangan terbuka <b>${fmtIDR(I.talanganOutstanding)}</b> — ini uang yang masih "dipinjam" dari kantongmu sendiri, jadi saldo kantong terlihat lebih besar dari yang benar-benar bebas.`);
-  if (F && F.project) p.push(`Rencana ${esc(F.project.project.name)} (${esc(sc.name)}): tahap 1 ${fmtIDR(F.project.stage1)}, uang sendiri s/d ${cycleLabel(F.stage1End, true)} ${fmtIDR(F.ownFunds)}, jadi pinjam ${fmtIDR(F.loanTotal)} dicicil ${fmtIDR(F.repayEach)}/bln.`);
   h += card('Bacaan', p.map((x) => `<p class="insight-p">${x}</p>`).join(''));
   el.innerHTML = h;
   el.querySelectorAll('[data-year]').forEach((b) => b.addEventListener('click', () => { st.year = b.dataset.year; st.inv = null; render(el, S); }));
@@ -88,13 +82,13 @@ function strategyView(I) {
   const efLiquid = I.ef ? (Number(I.ef.calLiquid) || (I.ef.actual - I.efJmo)) : 0;
   const runway = avgNeeds > 0 ? efLiquid / avgNeeds : 0;
   const sc = db.all('scenarios').find((x) => Number(x.active) !== 0);
-  const F = sc ? M.forecast(sc.id) : null;
+  const F = null; // room project removed
   const CF = sc ? M.cashflowProjection(sc.id) : { rows: [] };
   const afterLoan = F && F.repayEnd ? addMonths(F.repayEnd, 1) : cur;
   const futWin = CF.rows.filter((r) => r.month >= afterLoan).slice(0, 12);
   const pace = futWin.length ? sum(futWin, (r) => Math.max(0, r.afterKamar)) / futWin.length : 0;
-  const minBal = F ? F.minBalance : 0;
-  const dip = F ? (F.rows.reduce((m, r) => (!m || r.balance < m.balance ? r : m), null)) : null;
+  const dip = CF.rows.reduce((m, r) => (!m || r.cum < m.cum ? r : m), null); // lowest cumulative free cash
+  const minBal = dip ? dip.cum : 0;
 
   const healthy = surplusN >= n * 0.6 && rate >= 15 && minBal > -3e6;
   const tight = !healthy && minBal > -1e7 && rate >= 5;
@@ -109,7 +103,7 @@ function strategyView(I) {
 
   const hp = [];
   hp.push(`${surplusN} dari ${n} siklus ditutup surplus, rata-rata nabung <b>${rate}%</b> dari pemasukan ${fmtShort(avgInc)} (pengeluaran ${fmtShort(avgExp)}).`);
-  hp.push(`Saldo terendah proyeksi arus kas <b>${fmtIDR(minBal)}</b>${minBal < 0 ? ` — ada bulan mepet di ${dip ? cycleLabel(dip.month, true) : '±Nov 2026'} saat material kamar dibayar di muka. Siapkan buffer dana darurat untuk menambal.` : ' — tetap positif sepanjang rencana.'}`);
+  hp.push(`Saldo terendah proyeksi arus kas <b>${fmtIDR(minBal)}</b>${minBal < 0 ? ` — ada bulan mepet di ${dip ? cycleLabel(dip.month, true) : '±Nov 2026'}. Siapkan buffer dana darurat untuk menambal.` : ' — tetap positif sepanjang rencana.'}`);
   h += card('Kesehatan arus kas — ' + vLabel, hp.map((x) => `<p class="insight-p">${x}</p>`).join(''));
 
   // beban bulanan
@@ -125,7 +119,6 @@ function strategyView(I) {
 
   // komitmen besar ke depan
   let tl = '';
-  if (F && F.loanTotal) tl += row('🏠 Pinjaman kamar (' + esc(F.project?.project.lender || 'keluarga') + ')', `cicil ${fmtIDR(F.repayEach)}/bln · ${cycleLabel(F.repayStart, true)}–${cycleLabel(F.repayEnd, true)}`, `<span class="neg">${fmtIDR(F.loanTotal)}</span>`);
   const umroh = db.all('events').find((e) => /umroh/i.test(e.name || ''));
   if (umroh) tl += row('🕋 ' + esc(umroh.name), `incar ${esc(umroh.start)} · ±${fmtShort((Number(umroh.budget) || 0) / 12)}/bln kalau nabung 12 bln`, fmtIDR(Number(umroh.budget) || 0));
   tl += row('✈️ Travelling rutin', 'mudik Lebaran + libur tengah tahun', '±80jt/th');
@@ -138,10 +131,9 @@ function strategyView(I) {
   adv.push(runway >= 6
     ? `<b>Dana darurat ${runway.toFixed(1)} bln</b> sudah kuat (≥6 bln) — aman untuk fokus ke tujuan lain.`
     : `<b>Dana darurat ${runway.toFixed(1)} bln</b> masih di bawah ideal 6 bln. Setelah talangan lama lunas (±2027), isi EF dulu sebelum menambah target baru.`);
-  if (F && F.loanTotal) adv.push(`<b>Pinjaman kamar ${fmtIDR(F.loanTotal)}</b> memang besar demi siap huni Lebaran 2027. Cicilan ${fmtIDR(F.repayEach)}/bln (${cycleLabel(F.repayStart, true)}–${cycleLabel(F.repayEnd, true)}) jalan bareng setoran Travelling 80jt/th — pastikan ${esc(F.project?.project.lender || 'pemberi pinjaman')} setuju tenor 2 thn, dan jaga buffer di ${dip ? cycleLabel(dip.month, true) : '±Nov 2026'} (bulan termepet).`);
   if (umroh) adv.push(`<b>Umroh Des 2027</b> jatuh di tengah masa cicilan. Biar tidak bentrok, sisihkan ±${fmtShort((Number(umroh.budget) || 0) / 12)}/bln dari sekarang di kantong khusus — atau geser ke 2028 kalau arus kas terasa berat.`);
-  if (pots.length) adv.push(`<b>Potensial trip</b> paling pas <b>setelah pinjaman lunas (${cycleLabel(afterLoan, true)})</b>, saat sisa gaji bebas ±${fmtShort(pace)}/bln. Ambil satu per tahun, dahulukan yang termurah (wisata alam Indonesia, bisa digabung mudik). Ingat dana ini juga dipakai Kos Palu — pilih satu fokus tiap periode.`);
-  adv.push(`Urutan sehat: <b>EF cukup → kamar siap (Feb 2027) → lunasi pinjaman (${F ? cycleLabel(F.repayEnd, true) : ''}) → umroh 2027 → trip & Kos Palu bergantian</b>. Jaga rasio nabung 20–30% dan Wants tetap di dalam budget.`);
+  if (pots.length) adv.push(`<b>Potensial trip</b> paling pas saat sisa gaji bebas ±${fmtShort(pace)}/bln. Ambil satu per tahun, dahulukan yang termurah (wisata alam Indonesia, bisa digabung mudik).`);
+  adv.push(`Urutan sehat: <b>EF cukup → lunasi talangan lama → umroh 2027 → trip</b>. Jaga rasio nabung 20–30% dan Wants tetap di dalam budget.`);
   h += card('Nasihat untuk kondisimu', adv.map((x) => `<p class="insight-p">${x}</p>`).join(''));
   return h;
 }

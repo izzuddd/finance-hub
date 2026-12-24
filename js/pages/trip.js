@@ -117,13 +117,13 @@ function potentialView(evs) {
     const f = M.tripFeasibility(e);
     const months = Number.isFinite(f.months) ? f.months : null;
     const plan = f.budget ? `<div class="m">Nabung ${fmtShort(f.budget / 12)}/bln (12 bln) atau ${fmtShort(f.budget / 24)}/bln (24 bln)</div>
-      <div class="m">Sisa gaji bebas ±${fmtShort(f.pace)}/bln${f.loanFreeMonth ? ' (setelah pinjaman kamar lunas, ' + cycleLabel(f.readyFrom, true) + ')' : ''}${months ? ' → cukup fokus ~' + months + ' bln' : f.pace <= 0 ? ' → belum ada sisa' : ''}</div>` : '';
+      <div class="m">Sisa gaji bebas ±${fmtShort(f.pace)}/bln${months ? ' → cukup fokus ~' + months + ' bln' : f.pace <= 0 ? ' → belum ada sisa' : ''}</div>` : '';
     return `<div class="evrow pot ${e.id === st.ev ? 'active' : ''}"><button class="evsel" data-ev="${e.id}">
       <span class="t">${esc(e.name)} <span class="badge">${LBL[f.verdict] || f.verdict}</span></span>
       <span class="m">Budget ${fmtIDR(f.budget)}${e.start ? ' · incar ' + fmtD(e.start) : ''}</span>${plan}${e.note ? `<span class="m">💡 ${esc(e.note)}</span>` : ''}</button></div>`;
   }).join('');
   return collapsible('tPot', `<div class="nm">💡 Potensial trip<span class="amt">${pot.length} · sesuai kondisimu</span></div>`,
-    body + `<div class="note">Feasibilitas pakai sisa gaji bebas (setelah budget, kamar & cicilan) — lihat Budget → Proyeksi cashflow. Dana ini juga dipakai Kos Palu, jadi ini panduan, bukan komitmen. Ketuk satu trip untuk isi/lihat rincian itemnya.</div>`,
+    body + `<div class="note">Feasibilitas pakai sisa gaji bebas (setelah budget & cicilan talangan) — lihat Rencana → Proyeksi cashflow. Ini panduan, bukan komitmen. Ketuk satu trip untuk isi/lihat rincian itemnya.</div>`,
     !!st.open.tPot); // collapsed by default — ketuk untuk buka
 }
 function planView(D) {
