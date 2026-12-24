@@ -207,14 +207,16 @@ function editLog(id) {
     onSave: (v) => {
       if (!v.desc) throw new Error('Isi keterangan');
       if (!v.amount) throw new Error('Isi jumlah');
-      db.put('saving_log', { ...l, date: v.date, desc: v.desc, amount: Number(v.amount), pocket: v.pocket, onBudget: v.onBudget ? 1 : 0, talanganTo: v.talanganTo, note: v.note, talangan: v.tal || l.talangan || '' });
       if (v.pay && v.tal) {
-        const c = cycleOf(v.date), pid = v.tal + '|' + c;
-        const ex = db.get('talangan_pay', pid);
-        db.put('talangan_pay', { id: pid, talangan: v.tal, cycle: c, amount: (ex ? Number(ex.amount) : 0) + Math.abs(Number(v.amount)) });
+        // same records as ticking it in Budget → Saving (saving log + talangan payment + Saving transaction),
+        // so the Budget total, the account balance and the remaining debt all move together. Adds to any payment already made this cycle.
+        const c = cycleOf(v.date), ex = db.get('talangan_pay', v.tal + '|' + c), amt = Math.abs(Number(v.amount));
+        M.recordTalangan(c, v.tal, (ex ? Number(ex.amount) : 0) + amt, true, { desc: v.desc, note: v.note || 'Catat manual' });
         const t = open.find((x) => x.id === v.tal); // paid off in full → close it
-        if (t && Math.abs(Number(v.amount)) >= t.sisa - 0.5) { db.put('talangan', { ...db.get('talangan', v.tal), done: 1 }); toast('Talangan ' + t.item + ' lunas ✓'); return; }
+        if (t && amt >= t.sisa - 0.5) { db.put('talangan', { ...db.get('talangan', v.tal), done: 1 }); toast('Talangan ' + t.item + ' lunas ✓ · tercatat di Budget'); return; }
+        toast('Tersimpan ✓ · tercatat di Budget'); return;
       }
+      db.put('saving_log', { ...l, date: v.date, desc: v.desc, amount: Number(v.amount), pocket: v.pocket, onBudget: v.onBudget ? 1 : 0, talanganTo: v.talanganTo, note: v.note, talangan: v.tal || l.talangan || '' });
       toast('Tersimpan ✓');
     },
     onDelete: id ? () => db.del('saving_log', id) : null });

@@ -121,7 +121,7 @@ export function recordGiving(line, on) {
 }
 /** Cicilan talangan: dicatat terpisah dari setoran murni kantong — transaksi kategori Saving
  *  (desc "Talangan …") + talangan_pay (kurangi sisa) + saving_log. Rekening ikut setting kantong tujuannya. */
-export function recordTalangan(cycle, talId, amount, on) {
+export function recordTalangan(cycle, talId, amount, on, opt = {}) { // opt: { desc, note } from Tabungan → Catat manual
   const slId = 'sl-bud-' + cycle + '-tal-' + talId, txId = 'tx-tal-' + cycle + '-' + talId, payId = talId + '|' + cycle;
   if (on) {
     const t = db.get('talangan', talId);
@@ -129,9 +129,10 @@ export function recordTalangan(cycle, talId, amount, on) {
     const pocket = t.usage || '', tr = db.get('pocket_targets', cycle + '|' + pocket) || {};
     const src = tr.payfrom || 'Bank Jago', dest = tr.savedTo || '';
     const date = todayStr().slice(0, 7) === cycle ? todayStr() : cycle + '-15';
-    db.put('saving_log', { id: slId, date, desc: 'Nabung ' + t.item, amount, pocket, onBudget: 1, talanganTo: '', note: 'otomatis dari Budget', talangan: talId });
+    const note = opt.note || 'otomatis dari Budget';
+    db.put('saving_log', { id: slId, date, desc: opt.desc || 'Nabung ' + t.item, amount, pocket, onBudget: 1, talanganTo: '', note, talangan: talId });
     db.put('talangan_pay', { id: payId, talangan: talId, cycle, amount });
-    saveTx({ id: txId, date, desc: 'Talangan ' + t.item, category: 'Saving', amount: -Math.abs(amount), account: src, to: dest, note: 'otomatis dari Budget', link: '' });
+    saveTx({ id: txId, date, desc: 'Talangan ' + t.item, category: 'Saving', amount: -Math.abs(amount), account: src, to: dest, note, link: '' });
     return true;
   }
   if (db.get('saving_log', slId)) db.del('saving_log', slId);
