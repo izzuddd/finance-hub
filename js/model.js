@@ -707,15 +707,13 @@ export const KAMAR_POCKET = 'Kamar Tinggede';
 export const POCKET_ROLE = {
   'Emergency Fund': ['Dana darurat', 'Sudah penuh — tidak disetor lagi. Hanya untuk darurat sungguhan. Talangan lama tetap dicicil kembali ke sini sampai lunas.'],
   Travelling: ['Liburan', 'Mudik Lebaran 50 jt + libur tengah tahun 30 jt = 80 jt/th → 7 jt/bln (6,67 + bantalan, karena Lebaran maju ±11 hari tiap tahun). Okt 2026–Jan 2027 tetap 4,57 jt selama talangan lama masih berat. Semua tiket & biaya trip dari sini, tidak perlu talangan.'],
-  'Ikamet & Dokumen': ['Ikamet istri', '10 jt/th → 833 rb/bln. Ikamet, visa, apostille, denklik.'],
-  PhD: ['Kuliah', 'Biaya PhD, tetap 1,33 jt/bln.'],
   "Wifey's Specialist": ['Spesialis istri', 'Tetap 2,5 jt/bln.'],
   House: ['Aset (emas & tanah)', 'Tidak disetor lagi (tanah lunas Des 2026). Emas tidak dijual.'],
-  'Kamar Tinggede': ['Bangun kamar', 'Sisa budget tiap bulan masuk sini sampai tahap 1 lunas, lalu untuk cicilan ke Tante Muli.'],
-  Wishlist: ['Keinginan', 'Diisi setelah kamar & pinjaman beres.'],
+  Wishlist: ['Keinginan', 'Diisi setelah talangan lama beres.'],
 };
 /** What the room plan takes from this cycle's budget: stage-1 money of our own + family-loan instalment. */
 export function kamarPlanFor(cycle) {
+  return null; // room project removed from the app (Dec 2026)
   const sc = activeScenario();
   if (!sc || cycle < currentCycle()) return null;
   const F = forecast(sc.id);
@@ -807,7 +805,7 @@ export const incomeIsScenario = (cycle) => incomeLines(cycle).some((i) => i.sour
 /** Budget → Proyeksi cashflow: the base cash flow plus what the room project takes (stage 1 own money, loan repayments). */
 export function cashflowProjection(scenarioId, { from = currentCycle(), to = '2030-12', career = null } = {}) {
   return memo('cf|' + scenarioId + '|' + from + '|' + to + '|' + (career?.id || ''), () => {
-    const F = scenarioId ? forecast(scenarioId, { from, to }) : null;
+    const F = null; // room project removed: projection = base cash flow (income − budget − talangan)
     const rows = (F ? F.rows : baseCashflow(scenarioId, from, to)).map((b) => {
       const r = { ...b, kamarOwn: Math.max(0, (b.cost1 || 0) - (b.draw || 0) - (b.cross || 0)), repay: b.repay || 0, crossRepay: b.crossRepay || 0 };
       // career what-if: from the transition month, swap Turkey income for the case's income (+ THR) and extra cost (UKT)
@@ -858,7 +856,7 @@ export function tripFeasibility(ev) {
     const budget = Number(ev.budget) || 0;
     const sc = activeScenario();
     const rows = sc ? cashflowProjection(sc.id).rows : [];
-    const F = sc ? forecast(sc.id) : null;
+    const F = null; // no room loan any more
     const loanFree = F ? ([...F.rows].reverse().find((r) => r.repay > 0.5)?.month || '') : '';
     const after = loanFree ? addMonths(loanFree, 1) : currentCycle();
     const win = rows.filter((r) => r.month >= after).slice(0, 12);

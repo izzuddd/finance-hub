@@ -120,14 +120,14 @@ function budgetView(c) {
     const plan = s.target + s.talTotal;
     const [role] = M.POCKET_ROLE[s.name] || [''];
     const detail = s.auto
-      ? `uang sendiri untuk bangun kamar (otomatis dari Rencana → Kamar) — ketuk ✎ untuk atur sendiri. Pinjaman & cicilannya tidak masuk Budget.`
+      ? `otomatis — ketuk ✎ untuk atur sendiri.`
       : `target ${fmtIDR(s.target)}${s.talTotal ? ' + cicilan ' + fmtIDR(s.talTotal) + ' = ' + fmtIDR(plan) : ''}`;
     return `<div class="comp"><div class="row1"><label class="inl"><input type="checkbox" data-ppaid="${esc(s.name)}" data-ppv="${s.auto ? Math.round(s.kamar.total) : Math.round(Number(s.target) || 0)}"${s.paid ? ' checked' : ''}><span class="${s.paid ? 'done' : ''}">${esc(s.name)}${role ? ` <span class="badge">${role}</span>` : ''}${s.talTotal ? ' <span class="badge w">+ talangan lama</span>' : ''}</span></label>
       <span><b>${fmtIDR(s.value)}</b> <button class="edit-ico" data-target="${esc(s.name)}">✎</button></span></div>
       <div class="row2"><span>${detail}</span><span>${s.actual ? 'tercatat ' + fmtIDR(s.actual) : 'belum disetor'}</span></div>
       ${s.talangan.map((t) => `<div class="s sub"><span>${esc(t.item)}</span><span>${fmtIDR(t.perMonth)}</span></div>`).join('')}</div>`;
   }).join('') + (idle.length ? `<div class="note">Tidak disetor bulan ini: ${idle.map((s) => esc(s.name)).join(', ')}.${kamarLoanNote(c)}</div>` : '') +
-    '<div class="note">Satu tujuan = satu kantong (lihat Rencana → Planning Kamar → 👛 Strategi kantong). Pengeluaran yang direncanakan dibayar dari kantongnya sendiri — tanpa pinjam antar kantong. Angka tebal = setoran tercatat bulan ini (sebelum ada setoran, dipakai target). Kamar Tinggede = <b>uang sendiri untuk bangun tahap 1</b>, bisa diedit ✎ per bulan sesuai kemampuan → forecast Rencana ikut menyesuaikan; pinjaman & cicilannya ada di Rencana → Kamar, tidak masuk Budget. <b>Centang kotak Saving = otomatis tercatat di Catat (kategori Saving) + Log Tabungan</b>; begitu juga centang baris Giving.</div>';
+    '<div class="note">Satu tujuan = satu kantong. Pengeluaran yang direncanakan dibayar dari kantongnya sendiri — tanpa pinjam antar kantong. Angka tebal = setoran tercatat bulan ini (sebelum ada setoran, dipakai target). <b>Centang kotak Saving = otomatis tercatat di Catat (kategori Saving) + Log Tabungan</b>; begitu juga centang baris Giving.</div>';
   h += collapsible('SAVING', `<div class="nm">SAVING<span class="amt">${fmtIDR(savingTotal)}</span></div><div class="pct">${pct(savingTotal, allocated)}%</div>`, sbody, st.open.SAVING, 'data-col="r"');
   h += `<button class="btn ghost" id="copyNext" data-col="r">Salin budget ini ke ${cycleLabel(addMonths(c, 1), true)}</button>`;
   return h;
@@ -139,7 +139,7 @@ function lineRow(l) {
 }
 function kamarLoanNote(c) {
   const K = M.kamarPlanFor(c);
-  return K && K.draw > 0 ? ` Kamar Tinggede bulan ini dibayar dari pinjaman ${esc(K.lender)} ${fmtIDR(K.draw)}.` : '';
+  return ''; // room project removed
 }
 /** Saving pockets of a cycle; the Kamar Tinggede pocket takes what the room plan needs this month unless a target is set. */
 function savingRows(c) {
@@ -482,7 +482,6 @@ function typicalView(c) {
   const tl = T.targets.filter((t) => t.target);
   h += collapsible('TSAVING', `<div class="nm">SAVING<span class="amt">${fmtIDR(T.saving + kamar + talT)}</span></div><div class="pct">${pct(T.saving + kamar + talT, alloc)}%</div>`,
     tl.map((t) => row(esc(t.pocket) + ((M.POCKET_ROLE[t.pocket] || [])[0] ? ` <span class="badge">${M.POCKET_ROLE[t.pocket][0]}</span>` : ''), 'target', fmtIDR(t.target))).join('') +
-    (kamar ? row(esc(M.KAMAR_POCKET) + ' <span class="badge">Bangun kamar</span>', 'uang sendiri (pinjaman & cicilan di Rencana → Kamar)', fmtIDR(kamar)) : '') +
     talItems.map((x) => row(esc(x.item) + ' <span class="badge w">talangan lama</span>', 'cicilan kembali ke kantong asal', fmtIDR(x.amount))).join('') +
     `<div class="note">Tidak disetor: ${T.targets.filter((t) => !t.target && !(t.pocket === M.KAMAR_POCKET && kamar)).map((t) => esc(t.pocket)).join(', ') || '—'}.${kamarLoanNote(c)}</div>`, st.open.TSAVING);
   h += `<button class="btn" id="useTypical">✓ Pakai perkiraan ini untuk ${cycleLabel(c, true)}</button>
