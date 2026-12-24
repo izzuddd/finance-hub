@@ -93,7 +93,7 @@ function paint() {
   el.querySelectorAll('.pane').forEach((p, i) => { if (paneScroll[i] != null) p.scrollTop = paneScroll[i]; });
   window.scrollTo(0, y);
   const r = M.rateFor(currentCycle());
-  $('rateLabel').textContent = r ? '₺1 = Rp ' + r : '';
+  $('rateLabel').textContent = r ? '₺1 = Rp ' + Math.round(r).toLocaleString('id-ID') : ''; // header: whole rupiah
   syncLayout();
 }
 let paintTimer = null, slowTimer = null, syncStart = 0;
