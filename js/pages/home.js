@@ -1,7 +1,7 @@
 // Beranda — launcher home: greeting + period switcher, total-saldo hero (hide toggle),
 // feature grid, Saldo Real Time (ATM-card tiles coloured per bank), and the budget Ringkasan.
 import * as M from '../model.js';
-import { fmtIDR, fmtMoney, BULAN, currentCycle, cycleLabel, cyclePeriod, addMonths, esc } from '../util.js';
+import { fmtIDR, fmtMoney, fmtShort, BULAN, currentCycle, cycleLabel, cyclePeriod, addMonths, esc } from '../util.js';
 import { card, bar, moneyCls, empty } from '../ui.js';
 
 let homeCyc = null; // selected period; defaults to the current cycle
@@ -92,10 +92,10 @@ function ringkasan(cyc) {
 
 export function render(el) {
   const cyc = homeCyc || currentCycle();
-  const t = M.totals(cyc);
+  const t = M.totals(cyc), w = M.wealth(cyc); // w: usable cash vs assets (savings, investment, gold)
   const s = M.cycleSummary(cyc);
   const inc = M.incomeTotal(cyc) || s.income;
-  // TOTAL SALDO = Pemasukan − Pengeluaran this cycle (real-time; drops as expenses are recorded).
+  // Hero: TOTAL HARTA = siap pakai + aset (+ kartu kredit). Below it the cycle's sisa = pemasukan − pengeluaran.
   // fmtIDR rounds, so no decimals are ever shown.
   const net = inc - s.totalExpenses;
   const hide = localStorage.getItem('hub.hideBal') === '1';
@@ -126,9 +126,14 @@ export function render(el) {
       </div>
       <button class="hh-eye" data-eye aria-label="Sembunyikan / tampilkan saldo">${hide ? ICON.eyeOff : ICON.eye}</button>
     </div>
-    <div class="hh-label">TOTAL SALDO</div>
-    <div class="hh-total">${money(net)}</div>
+    <div class="hh-label">TOTAL HARTA</div>
+    <div class="hh-total">${money(w.total)}</div>
     <div class="hh-sub">
+      <div class="hh-chip"><span>Saldo siap pakai</span><b>${hide ? 'Rp ••••' : fmtIDR(w.usable)}</b></div>
+      <div class="hh-chip"><span>Aset & tabungan</span><b>${hide ? 'Rp ••••' : fmtIDR(w.asset)}</b>${w.emas ? `<span>termasuk emas ${hide ? '••••' : fmtShort(w.emas)}</span>` : ''}</div>
+    </div>
+    <div class="hh-label">SIKLUS INI · SISA ${hide ? 'Rp ••••' : fmtIDR(net)}</div>
+    <div class="hh-sub" style="margin-top:6px">
       <div class="hh-chip up"><span>▲ Pemasukan</span><b>${hide ? 'Rp ••••' : fmtIDR(inc)}</b></div>
       <div class="hh-chip down"><span>▼ Pengeluaran</span><b>${hide ? 'Rp ••••' : fmtIDR(s.totalExpenses)}</b></div>
     </div></div>`;
