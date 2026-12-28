@@ -197,6 +197,17 @@ export function totals(cycle = currentCycle()) {
   return { total, usable, list };
 }
 
+// Wealth split for Beranda: usable cash (accounts flagged usable) vs assets (savings/investment accounts
+// not flagged usable + gold at buyback value); credit-card balances count as debt.
+export function wealth(cycle = currentCycle()) {
+  const { list, usable } = totals(cycle);
+  const accs = list.filter((a) => a.usable === 0 && a.kind !== 'credit');
+  const debt = sum(list.filter((a) => a.kind === 'credit'), (a) => a.idr);
+  const emas = gold().gross;
+  const asset = sum(accs, (a) => a.idr) + emas;
+  return { usable, asset, emas, accs, debt, total: usable + asset + debt };
+}
+
 // ------------------------------------------------------------------ spending per cycle (the Stats sheet)
 const GROUP_ORDER = ['Needs', 'Wants', 'Invest', 'Giving', 'Saving', 'Loan', 'Income', 'Pulkam', 'Transfer'];
 export function cycleSummary(cycle) { return memo('sum|' + cycle, () => cycleSummary_(cycle)); }
